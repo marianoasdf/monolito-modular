@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import "./globals.css";
 import { Shell } from "./Shell";
 import { resolvePublicTenantByHost, type PublicTenantHost } from "./publicTenantHosts";
+import { resolveRotisserieSiteProfile } from "./[tenantSlug]/rotisserie/site/siteProfiles";
 
 type PublicSiteMetadata = {
   title: string;
@@ -18,6 +19,14 @@ function buildPublicSiteMetadata(publicTenant: PublicTenantHost | null): PublicS
   }
 
   if (publicTenant.vertical === "rotisserie") {
+    const profile = resolveRotisserieSiteProfile(publicTenant.slug);
+    if (profile) {
+      return {
+        title: `${profile.name} | Pedí online`,
+        description: `${profile.headline} ${profile.subheadline} Menú del día, carta completa y pedidos por la web.`,
+      };
+    }
+
     return {
       title: `${publicTenant.name} | Rotisería y delivery`,
       description: "Hacé tu pedido online para retirar o recibir por delivery.",
@@ -65,12 +74,12 @@ export default async function RootLayout({
 }>): Promise<React.JSX.Element> {
   const headersList = await headers();
   const host = headersList.get("host");
-  const isPublicTenantHost = resolvePublicTenantByHost(host) !== null;
+  const publicTenantSlug = resolvePublicTenantByHost(host)?.slug ?? null;
 
   return (
     <html lang="es">
       <body>
-        <Shell isPublicTenantHost={isPublicTenantHost}>{children}</Shell>
+        <Shell publicTenantSlug={publicTenantSlug}>{children}</Shell>
       </body>
     </html>
   );

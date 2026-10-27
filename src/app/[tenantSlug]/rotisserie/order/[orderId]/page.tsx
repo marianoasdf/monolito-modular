@@ -4,15 +4,9 @@ import { notFound } from "next/navigation";
 import { resolvePublicTenantByHost } from "../../../../publicTenantHosts";
 import { resolveTenantContextBySlug } from "../../../../../core/tenancy/infra/resolveTenantContextBySlug";
 import { buildGetOrderService } from "../../../../../modules/rotisserie/infra/container/buildGetOrderService";
-
-function formatPrice(priceInCents: number): string {
-  return new Intl.NumberFormat("es-AR", {
-    style: "currency",
-    currency: "ARS",
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(priceInCents / 100);
-}
+import { formatArs } from "../../site/formatArs";
+import { OrderConfirmation } from "../../site/OrderConfirmation";
+import { resolveRotisserieSiteProfile } from "../../site/siteProfiles";
 
 const PAYMENT_LABELS: Record<string, string> = {
   cash: "Efectivo",
@@ -40,12 +34,21 @@ export default async function RotisserieOrderConfirmationPage({
   const order = await service.execute({ tenantId: tenant.tenantId, orderId });
   const headersList = await headers();
   const publicTenant = resolvePublicTenantByHost(headersList.get("host"));
-  const cartaHref = publicTenant?.slug === tenantSlug ? "/" : `/${tenantSlug}/rotisserie/carta`;
+  const onOwnHost = publicTenant?.slug === tenantSlug;
+  const basePath = onOwnHost ? "" : `/${tenantSlug}/rotisserie`;
+  const cartaHref = onOwnHost ? "/" : `${basePath}/carta`;
 
   if (!order) {
     notFound();
   }
 
+  const profile = resolveRotisserieSiteProfile(tenantSlug);
+
+  if (profile) {
+    return <OrderConfirmation profile={profile} order={order} cartaHref={cartaHref} legalBasePath={basePath} />;
+  }
+
+  // Carta clásica (tenants sin perfil de sitio).
   return (
     <section className="privacy-page">
       <article className="privacy-card">
@@ -64,7 +67,7 @@ export default async function RotisserieOrderConfirmationPage({
                   <span>
                     {item.quantity}x {item.productName}
                   </span>
-                  <span className="price">{formatPrice(item.lineTotalInCents)}</span>
+                  <span className="price">{formatArs(item.lineTotalInCents)}</span>
                 </li>
               ))}
             </ul>
@@ -73,7 +76,7 @@ export default async function RotisserieOrderConfirmationPage({
           <section>
             <div className="booking-summary booking-summary--selected">
               <span>Total</span>
-              <strong>{formatPrice(order.totalInCents)}</strong>
+              <strong>{formatArs(order.totalInCents)}</strong>
             </div>
           </section>
 

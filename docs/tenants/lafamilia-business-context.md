@@ -13,10 +13,12 @@
 
 ## Cómo operan hoy
 
-- **Instagram:** `@lafamiliarotiseriayviandas` (~373 seguidores, 15 publicaciones). Publican el menú del día y destacados.
-- **Grupo de WhatsApp:** "Menú del día | La Familia", creado 16/4/26. **~72–80 personas** (meta declarada: 100, con sorteo de incentivo). Ahí publican el menú **todos los días**.
-- **Pedidos:** por WhatsApp, contestados **manualmente**. Teléfono/pedidos: `wa.me/+5493455086144` (+54 9 3455 08-6144).
+- **Instagram:** `@lafamiliarotiseriayviandas` (oct 2026: 870 seguidores, 52 publicaciones; en jun 2026 eran ~373 y 15). Bio: "Concordia. MENÚ DEL DÍA $6.000. Comida casera lista para disfrutar. Almuerzos y Cenas. Rotisería. Delivery. Pedí por WhatsApp". Publican el menú del día, reels y destacados (Olla Solidaria, Comidas, Clientes, Pedidos, Menú, Nosotros).
+- **Grupo de WhatsApp:** "Menú del día | La Familia", creado 16/4/26. **220 miembros** en oct 2026 (72–80 en jun). Ahí publican el menú **todos los días**. El sitio no muestra el link de invitación: el grupo queda para quien ya está, y los pedidos nuevos entran por la web.
+- **WhatsApp Business:** `wa.me/+5493455086144` (+54 9 3455 08-6144). Perfil: "Horarios de lunes a sábado de 10hs a 14:30hs y de 20hs a 1:00hs. Envíos a domicilio en Concordia, Entre Ríos. Pedí la carta por Whatsapp. Pedí unirte al grupo del menú." Dirección: **Balcarce 107, E3202 Concordia, Entre Ríos**.
+- **Pedidos:** por WhatsApp, contestados **manualmente**.
 - **Delivery** y retiro.
+- **Referencia que pidió la dueña (oct 2026):** una carta web tipo fu.do (`menu.fu.do/craftconcordia/qr-menu`): categorías arriba, agregar con un toque, pedido abajo.
 
 ## Problema principal (validado con la dueña)
 
@@ -89,9 +91,14 @@ Web con **pedidos automáticos** que reemplace la dependencia del grupo de Whats
 
 ## Horarios de atención
 
+Relevados con la dueña en jun 2026:
+
 - **Lunes a sábado:** 10:00–14:00.
 - **Domingos:** 11:00–15:00.
 - **Tarde/noche (todos los días):** 19:30–00:00.
+
+Perfil de WhatsApp Business en oct 2026 (es lo que muestra el sitio, en `siteProfiles.ts`): **lunes a sábado 10:00–14:30 y 20:00–01:00**. Las dos fuentes difieren (domingos, cierre nocturno): confirmar con la dueña y ajustar el perfil.
+
 - Mediodía → predominan **viandas**; noche → predomina **rotisería** (ambos importantes).
 
 ## Productos (matiz relevado)
@@ -104,6 +111,7 @@ Web con **pedidos automáticos** que reemplace la dependencia del grupo de Whats
 
 - **Dominio público:** `lafamiliaroti.com` (y `www`), declarado en `src/app/publicTenantHosts.ts`. El `slug` interno del tenant sigue siendo `lafamilia`.
 - Mantener la lógica actual pero mejorada con: link a WhatsApp, link al grupo y **pedidos automáticos**.
+- **Sitio público (oct 2026):** usa el sitio rediseñado de rotisería (`src/app/[tenantSlug]/rotisserie/site`). Marca negra con isologo de tenedor y cuchillo, Cinzel para "LA FAMILIA · Rotisería y viandas". El perfil de marca, contacto y horarios está en `siteProfiles.ts`; no hay nada de esto en la base. El menú del día se toma de la categoría cuyo nombre matchea "Menú del día" y de `RotisserieTenantSettings.weeklyMenu`.
 
 ## Notas para próximas fases
 

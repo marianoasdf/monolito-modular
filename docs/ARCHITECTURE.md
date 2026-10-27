@@ -7,6 +7,7 @@ Un proceso Next.js, un `PrismaClient` y una base PostgreSQL. Los módulos no tie
 ```text
 src/app/                  shell: páginas, layouts, route handlers, server actions
   publicTenantHosts.ts    dominio público → slug y vertical
+  [tenantSlug]/rotisserie/site/  sitio rediseñado de rotisería (perfil por slug, Tailwind)
   page.tsx                home de plataforma, o el sitio del tenant si el host matchea
   platform/               panel de plataforma: directorio de tenants y componentes (Tailwind)
   platform/               panel de plataforma: directorio de tenants y componentes (Tailwind)
@@ -55,7 +56,7 @@ Imports relativos. `tsconfig.json` no define `paths`.
 
 **Pedido**
 
-1. `/{slug}/rotisserie/carta` (o `/` en el dominio del tenant) carga el catálogo disponible.
+1. `/{slug}/rotisserie/carta` (o `/` en el dominio del tenant) renderiza `RotisserieTenantSite`, que carga el catálogo disponible y los settings. Si el tenant tiene perfil en `src/app/[tenantSlug]/rotisserie/site/siteProfiles.ts` (hoy solo `lafamilia`) usa el sitio rediseñado; si no, la carta clásica (`LegacyRotisserieCatalog` + `OrderExperience`, hoy Yoni).
 2. `POST /api/rotisserie/orders` exige `tenantSlug`. El servidor resuelve `tenantId`. El id del body no se usa como fuente de verdad.
 3. `CreateOrderService` valida teléfono AR, productos disponibles y stock, suma el envío si es delivery, persiste y notifica. Si la notificación falla, el pedido queda creado.
 
@@ -119,6 +120,8 @@ Scripts de carga (no son parte del runtime): `scripts/migrate-to-tenant-integrat
 **Barbería.** Un barbero implícito por tenant: el formulario envía `barberId = "{slug}-main-barber"`. No hay entidad barbero. Servicios (corte, barba, combo), precios y el texto de horario comercial están fijos en `PrismaBarbershopSiteProfileRepository`. Lo configurable en DB es nombre público, descripción, teléfono, maps, grilla semanal y slots express. La agenda pública es solo el día en curso, zona `America/Argentina/Buenos_Aires`, con 60 minutos de anticipación (30 en slots express). Sin teléfono en settings, el sitio responde 404.
 
 **Rotisería.** Categorías y productos por tenant, nombres normalizados únicos, visibilidad, orden y stock. `stockQuantity` null significa sin tope. El catálogo público oculta no disponibles y stock 0. `RotisserieTenantSettings` guarda el costo de envío y, para los tenants de `tenantUsesWeeklyMenu` (hoy solo `lafamilia`), un menú semanal JSON de lunes a domingo. Esa carta destaca el día actual en `America/Argentina/Buenos_Aires`. Yoni no muestra ni guarda ese menú. Pedido: retiro o delivery, efectivo o transferencia. Si no hay settings, el servicio usa 2.500 ARS (250.000 centavos) de envío. El estado al crear es `pending`.
+
+**Sitio rediseñado de rotisería** (`src/app/[tenantSlug]/rotisserie/site/`). Tailwind acotado a `.rs-root`, fuentes Cinzel (marca y títulos) e Inter. `siteProfiles.ts` declara por slug la marca, WhatsApp, Instagram, link al grupo (opcional), dirección, horarios y qué categoría es el menú del día. `openingHours.ts` calcula "abierto/cerrado ahora" en hora de Argentina, con franjas que cruzan la medianoche. `RotisserieOrderFlow` es el cliente: tarjeta de menú del día con la semana plegada, chips de categorías pegados arriba, "+" por producto, barra inferior con el total y hoja de checkout (retiro/delivery, efectivo/transferencia, nombre, WhatsApp, dirección, aclaraciones). Llama al mismo `POST /api/rotisserie/orders`. La confirmación (`OrderConfirmation`) muestra un código corto (últimos 6 del id) y vuelve a la carta. No pide un WhatsApp extra: el aviso al negocio y al cliente sale del alta del pedido. `Shell` deja pasar estas rutas sin el contenedor clásico; admin y páginas legales del mismo tenant siguen con `site-main`.
 
 ## Excepciones a las capas
 

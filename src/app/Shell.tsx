@@ -6,19 +6,28 @@ import { platformFont } from "./platform/fonts";
 import { PlatformFooter } from "./platform/PlatformFooter";
 import { PlatformHeader } from "./platform/PlatformHeader";
 import { CONTAINER } from "./platform/ui";
+import { hasRotisserieSiteProfile } from "./[tenantSlug]/rotisserie/site/siteProfiles";
 
 interface ShellProps {
   children: React.ReactNode;
-  /** Resuelto en el servidor desde el Host header; evita flash de navbar en dominios tenant. */
-  isPublicTenantHost?: boolean;
+  /** Slug resuelto en el servidor desde el Host header; evita flash de navbar en dominios tenant. */
+  publicTenantSlug?: string | null;
 }
 
-export function Shell({ children, isPublicTenantHost = false }: ShellProps): React.JSX.Element {
-  const pathname = usePathname();
-  const isPublicTenantPath =
-    PUBLIC_TENANT_HOSTS.some((tenant) => pathname?.startsWith(`/${tenant.slug}`)) ?? false;
-  const isLegalPath = pathname?.startsWith("/privacy") || pathname?.startsWith("/terms") || false;
-  const isPublicTenant = isPublicTenantPath || isLegalPath || isPublicTenantHost;
+export function Shell({ children, publicTenantSlug = null }: ShellProps): React.JSX.Element {
+  const pathname = usePathname() ?? "";
+  const pathTenantSlug =
+    PUBLIC_TENANT_HOSTS.find((tenant) => pathname.startsWith(`/${tenant.slug}`))?.slug ?? null;
+  const isLegalPath = pathname.startsWith("/privacy") || pathname.startsWith("/terms");
+  const isPublicTenant = pathTenantSlug !== null || isLegalPath || publicTenantSlug !== null;
+
+  // Sitio rediseñado de rotisería: trae su propio marco (header, footer, ancho).
+  // Admin y páginas legales de ese tenant siguen con el contenedor clásico.
+  const siteSlug = publicTenantSlug ?? pathTenantSlug;
+  const isLegalOrAdminPath = /\/(admin|privacy|terms)(\/|$)/.test(pathname);
+  if (siteSlug && hasRotisserieSiteProfile(siteSlug) && !isLegalOrAdminPath) {
+    return <>{children}</>;
+  }
 
   // Sitios de tenant: sin header ni footer de plataforma, con el CSS clásico intacto.
   if (isPublicTenant) {
@@ -29,7 +38,7 @@ export function Shell({ children, isPublicTenantHost = false }: ShellProps): Rea
     );
   }
 
-  // Panel de plataforma: sistema visual propio (Tailwind), acotado a `.pm-root`.
+  // Panel de plataforma: sistema visual propio (Tailwind), acotado a `.mm-root`.
   if (pathname === "/") {
     return (
       <div className={`${PLATFORM_SCOPE} flex min-h-screen flex-col bg-[#f7f7f8]`}>
@@ -55,4 +64,4 @@ export function Shell({ children, isPublicTenantHost = false }: ShellProps): Rea
   );
 }
 
-const PLATFORM_SCOPE = `pm-root ${platformFont.className} text-zinc-900 antialiased`;
+const PLATFORM_SCOPE = `mm-root ${platformFont.className} text-zinc-900 antialiased`;

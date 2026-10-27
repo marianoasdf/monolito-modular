@@ -11,7 +11,7 @@ Fotografía del repo. Donde el código no alcanza para saber si algo está en pr
 - WhatsApp de rotisería a varios teléfonos del negocio y, si el template responde, al cliente.
 - Admin de barbería: nombre, descripción, maps, teléfono, horarios, slots express, borrado de turnos del día y cambio de la clave del negocio.
 - Admin de rotisería: costo de envío, categorías y productos (alta, orden, mover, ocultar, borrar), con topes de 30 categorías, 50 productos por categoría y 300 productos, y cambio de la clave del negocio. El menú semanal del admin es solo de La Familia.
-- Carta de La Familia: destaca el menú configurado para el día actual y muestra la semana completa. La carta de Yoni no incluye ese bloque.
+- Carta de La Familia: sitio rediseñado tipo carta QR (`src/app/[tenantSlug]/rotisserie/site`): marca negra con isologo, menú del día destacado con la semana plegada, chips de categorías pegados arriba, "+" por producto, barra inferior con el total y checkout en una hoja. Muestra "Abierto/Cerrado ahora", dirección, horarios, WhatsApp e Instagram desde `siteProfiles.ts`. La confirmación da un código corto y vuelve a la carta, sin pedir un mensaje de WhatsApp. La carta de Yoni sigue con la UI clásica y sin menú semanal.
 - Seed create-only para tenants, settings de barbería y catálogo de La Familia y Yoni.
 - Dominios declarados: `mgbarber.xyz`, `rufianbarbershop.com`, `lafamiliaroti.com`, `yoni24hs.com` (con `www`).
 
@@ -23,7 +23,8 @@ Fotografía del repo. Donde el código no alcanza para saber si algo está en pr
 - **Servicios de barbería** (corte / barba / combo y precios), ciudad, barrio y la frase de horario están hardcodeados. La grilla semanal sí es configurable, pero el sitio solo muestra hoy.
 - **Kiosco y heladería** de Yoni están en el contexto de negocio, no en el modelo.
 - `npm run lint` corre con `.eslintrc.json` (`next/core-web-vitals`). No hay tests ni CI en el repo.
-- Tailwind 3.4 está instalado con preflight desactivado y solo lo usa el panel de plataforma (`src/app/platform`, `Shell`). Sitios de tenant y admins siguen con el CSS clásico de `globals.css`.
+- Tailwind 3.4 está instalado con preflight desactivado. Lo usan el panel de plataforma (`.mm-root`) y el sitio rediseñado de rotisería (`.rs-root`). Barberías, carta de Yoni y admins siguen con el CSS clásico de `globals.css`.
+- El sitio no publica el link del grupo de WhatsApp (`whatsappGroup` queda vacío a propósito). El grupo sigue como canal de ella; la web no invita a sumarse. Los horarios del sitio salen del perfil de WhatsApp Business (lun a sáb 10–14:30 y 20–01) y difieren de los relevados en jun 2026; hay que confirmarlos con la dueña.
 
 ## Problemas conocidos en el código
 

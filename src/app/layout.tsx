@@ -33,6 +33,13 @@ function buildPublicSiteMetadata(publicTenant: PublicTenantHost | null): PublicS
     };
   }
 
+  if (publicTenant.slug === "mgbarber") {
+    return {
+      title: "Reservas online",
+      description: "Reservá tu turno online de forma rápida y simple.",
+    };
+  }
+
   return {
     title: `${publicTenant.name} | Turnos online`,
     description: "Reservá tu turno online de forma rápida y simple.",

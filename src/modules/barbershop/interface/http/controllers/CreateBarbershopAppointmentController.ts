@@ -32,6 +32,13 @@ export class CreateBarbershopAppointmentController {
         body: result,
       };
     } catch (error) {
+      if (error instanceof DomainError && error.message === "slot_taken") {
+        return {
+          status: 409,
+          body: { message: "Ese horario ya no está disponible", code: "slot_taken" },
+        };
+      }
+
       if (error instanceof DomainError) {
         return {
           status: 400,

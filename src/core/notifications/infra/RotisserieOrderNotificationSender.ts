@@ -1,4 +1,5 @@
 import {
+  NotificationDelivery,
   NotificationMessage,
   NotificationSender,
 } from "../application/contracts/NotificationSender";
@@ -65,10 +66,10 @@ export class RotisserieOrderNotificationSender implements NotificationSender {
     console.log(`Mensaje enviado exitosamente a ${to}`);
   }
 
-  async send(message: NotificationMessage): Promise<void> {
+  async send(message: NotificationMessage): Promise<NotificationDelivery> {
     if (!this.phoneNumberId || !this.apiToken || this.recipientPhones.length === 0) {
       console.warn("RotisserieOrderNotificationSender: credenciales no configuradas. Skipping.");
-      return;
+      return { businessSent: false, clientSent: false };
     }
 
     const customerName = sanitizeTemplateTextParameter(message.metadata?.customerName ?? "Cliente");
@@ -124,7 +125,9 @@ export class RotisserieOrderNotificationSender implements NotificationSender {
         ]);
       } catch (error) {
         console.error(`Error enviando confirmación al cliente (${message.recipient})`, error);
+        return { businessSent: true, clientSent: false };
       }
     }
+    return { businessSent: true, clientSent: Boolean(message.recipient) };
   }
 }

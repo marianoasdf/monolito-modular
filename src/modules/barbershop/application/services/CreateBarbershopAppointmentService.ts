@@ -1,15 +1,30 @@
 import { NotificationSender } from "../../../../core/notifications/application/contracts/NotificationSender";
 import { DomainError } from "../../../../core/shared/domain/DomainError";
 import { UseCase } from "../../../../core/shared/application/UseCase";
-import { BarbershopAppointment } from "../../domain/entities/BarbershopAppointment";
+import { BarbershopAppointment, BarbershopAppointmentPaymentMethod } from "../../domain/entities/BarbershopAppointment";
 import { BarbershopCustomer } from "../../domain/entities/BarbershopCustomer";
 import { normalizeBarbershopPhoneNumber } from "../../domain/value-objects/normalizeBarbershopPhoneNumber";
 import { BarbershopAppointmentRepository } from "../../domain/repositories/BarbershopAppointmentRepository";
 import { BarbershopCustomerRepository } from "../../domain/repositories/BarbershopCustomerRepository";
 import { CreateBarbershopAppointmentCommand } from "../dto/CreateBarbershopAppointmentCommand";
 
+function paymentLabel(method: BarbershopAppointmentPaymentMethod): "Efectivo" | "MercadoPago" | "Transferencia" {
+  if (method === "mercadopago") return "MercadoPago";
+  if (method === "transfer") return "Transferencia";
+  return "Efectivo";
+}
+
 export class CreateBarbershopAppointmentService
-  implements UseCase<CreateBarbershopAppointmentCommand, { appointmentId: string }>
+  implements
+    UseCase<
+      CreateBarbershopAppointmentCommand,
+      {
+        appointmentId: string;
+        whatsappNotified: boolean;
+        businessWhatsappSent: boolean;
+        clientWhatsappSent: boolean;
+      }
+    >
 {
   constructor(
     private readonly appointmentRepository: BarbershopAppointmentRepository,
@@ -81,17 +96,23 @@ export class CreateBarbershopAppointmentService
 
   async execute(
     command: CreateBarbershopAppointmentCommand,
-  ): Promise<{ appointmentId: string }> {
+  ): Promise<{
+    appointmentId: string;
+    whatsappNotified: boolean;
+    businessWhatsappSent: boolean;
+    clientWhatsappSent: boolean;
+  }> {
     const customer = await this.resolveCustomer(command);
 
-    const alreadyBooked = await this.appointmentRepository.existsAtSlot({
+    const alreadyBooked = await this.appointmentRepository.overlapsSlot({
       tenantId: command.tenantId,
       barberId: command.barberId,
       startsAt: command.startsAt,
+      durationInMinutes: command.durationInMinutes,
     });
 
     if (alreadyBooked) {
-      throw new DomainError("The barber already has an appointment at that time");
+      throw new DomainError("slot_taken");
     }
 
     const appointmentId = crypto.randomUUID();
@@ -112,25 +133,40 @@ export class CreateBarbershopAppointmentService
 
     await this.appointmentRepository.save(appointment);
 
-    try {
-      await this.notificationSender.send({
-        tenantId: command.tenantId,
-        recipient: customer.toPrimitives().phoneNumber,
-        subject: "Nueva reserva",
-        body: `Nueva reserva de ${customer.toPrimitives().fullName} para ${this.resolveServiceName(command)} el ${command.startsAt.toISOString()}`,
-        metadata: {
-          customerName: customer.toPrimitives().fullName,
-          customerPhoneNumber: customer.toPrimitives().phoneNumber,
-          serviceName: this.resolveServiceName(command),
-          startsAtIso: command.startsAt.toISOString(),
-          notes: command.notes,
-          paymentMethod: command.paymentMethod === "mercadopago" ? "MercadoPago" : "Efectivo",
-        },
-      });
-    } catch (error) {
-      console.error("Failed to send appointment notification", error);
+    const configured =
+      "isConfigured" in this.notificationSender
+        ? Boolean((this.notificationSender as { isConfigured: boolean }).isConfigured)
+        : true;
+    let businessWhatsappSent = false;
+    let clientWhatsappSent = false;
+    if (configured) {
+      try {
+        const delivery = await this.notificationSender.send({
+          tenantId: command.tenantId,
+          recipient: customer.toPrimitives().phoneNumber,
+          subject: "Nueva reserva",
+          body: `Nueva reserva de ${customer.toPrimitives().fullName} para ${this.resolveServiceName(command)} el ${command.startsAt.toISOString()}`,
+          metadata: {
+            customerName: customer.toPrimitives().fullName,
+            customerPhoneNumber: customer.toPrimitives().phoneNumber,
+            serviceName: this.resolveServiceName(command),
+            startsAtIso: command.startsAt.toISOString(),
+            notes: command.notes,
+            paymentMethod: paymentLabel(command.paymentMethod),
+          },
+        });
+        businessWhatsappSent = delivery.businessSent;
+        clientWhatsappSent = delivery.clientSent;
+      } catch (error) {
+        console.error("Failed to send appointment notification", error);
+      }
     }
 
-    return { appointmentId: appointment.toPrimitives().id };
+    return {
+      appointmentId: appointment.toPrimitives().id,
+      whatsappNotified: clientWhatsappSent,
+      businessWhatsappSent,
+      clientWhatsappSent,
+    };
   }
 }

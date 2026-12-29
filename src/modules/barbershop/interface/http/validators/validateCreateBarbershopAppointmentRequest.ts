@@ -42,7 +42,7 @@ function readOptionalTrimmedString(value: unknown): string | undefined {
 }
 
 function isPaymentMethod(value: unknown): value is BarbershopAppointmentPaymentMethod {
-  return value === "cash" || value === "mercadopago";
+  return value === "cash" || value === "mercadopago" || value === "transfer";
 }
 
 export function validateCreateBarbershopAppointmentRequest(
@@ -79,8 +79,12 @@ export function validateCreateBarbershopAppointmentRequest(
     errors.push("barberId is required and must be at most 80 characters");
   }
 
-  if (!serviceCode || serviceCode.length > 80) {
-    errors.push("serviceCode is required and must be at most 80 characters");
+  if (serviceCode && serviceCode.length > 80) {
+    errors.push("serviceCode must be at most 80 characters");
+  }
+
+  if (!serviceCode && !serviceName) {
+    errors.push("serviceName is required");
   }
 
   if (serviceName && serviceName.length > 120) {
@@ -105,7 +109,7 @@ export function validateCreateBarbershopAppointmentRequest(
   }
 
   if (!isPaymentMethod(paymentMethod)) {
-    errors.push("paymentMethod must be 'cash' or 'mercadopago'");
+    errors.push("paymentMethod must be 'cash', 'mercadopago' or 'transfer'");
   }
 
   if (notes && notes.length > 300) {
@@ -153,7 +157,7 @@ export function validateCreateBarbershopAppointmentRequest(
       customerFullName,
       customerPhoneNumber: customerPhoneNumber ?? rawCustomerPhoneNumber,
       barberId: barberId!,
-      serviceCode: serviceCode!,
+      serviceCode: serviceCode ?? serviceName!,
       serviceName,
       startsAt: startsAt!,
       durationInMinutes,

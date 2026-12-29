@@ -1,12 +1,14 @@
 import {
+  NotificationDelivery,
   NotificationMessage,
   NotificationSender,
 } from "../application/contracts/NotificationSender";
 import { sanitizeTemplateTextParameter } from "./sanitizeTemplateTextParameter";
 
 const ARGENTINA_TIME_ZONE = "America/Argentina/Buenos_Aires";
+const DEFAULT_TEMPLATE_LANGUAGE = "es_AR";
 
-function formatAppointmentDateTime(isoDate: string | undefined): string | null {
+export function formatAppointmentDateTime(isoDate: string | undefined): string | null {
   if (!isoDate) {
     return null;
   }
@@ -28,6 +30,11 @@ function formatAppointmentDateTime(isoDate: string | undefined): string | null {
   }).format(date);
 }
 
+function textParameter(value: string | undefined, fallback: string): string {
+  const clean = sanitizeTemplateTextParameter(value ?? "").trim();
+  return clean || fallback;
+}
+
 export class WebhookNotificationSender implements NotificationSender {
   constructor(
     private readonly phoneNumberId: string,
@@ -35,49 +42,93 @@ export class WebhookNotificationSender implements NotificationSender {
     private readonly recipientPhoneNumber: string,
   ) {}
 
-  async send(message: NotificationMessage): Promise<void> {
-    if (!this.phoneNumberId || !this.apiToken || !this.recipientPhoneNumber) {
+  get isConfigured(): boolean {
+    return Boolean(this.phoneNumberId && this.apiToken && this.recipientPhoneNumber);
+  }
+
+  /** Teléfono del negocio que recibe barbershop_appointment_v2. No es el contacto público del sitio. */
+  get businessRecipient(): string {
+    return this.recipientPhoneNumber;
+  }
+
+  async send(message: NotificationMessage): Promise<NotificationDelivery> {
+    if (!this.isConfigured) {
       console.warn("WhatsApp credentials not configured. Skipping notification.");
-      return;
+      return { businessSent: false, clientSent: false };
     }
 
-    const customerName = sanitizeTemplateTextParameter(message.metadata?.customerName || "Cliente");
-    const serviceName = message.metadata?.serviceName || "Servicio";
-    const appointmentDateTime =
-      formatAppointmentDateTime(message.metadata?.startsAtIso) || "Fecha no disponible";
-    const notes = sanitizeTemplateTextParameter(message.metadata?.notes || "Sin nota");
-    const customerPhone = message.metadata?.customerPhoneNumber || "N/A";
-    const paymentMethod = message.metadata?.paymentMethod || "Efectivo";
+    const customerName = textParameter(message.metadata?.customerName, "Cliente");
+    const serviceName = textParameter(message.metadata?.serviceName, "Servicio");
+    const appointmentDateTime = textParameter(
+      formatAppointmentDateTime(message.metadata?.startsAtIso) ?? undefined,
+      "Fecha no disponible",
+    );
+    const notes = textParameter(message.metadata?.notes, "Sin nota");
+    const customerPhone = textParameter(message.metadata?.customerPhoneNumber, "N/A");
+    const paymentMethod = textParameter(message.metadata?.paymentMethod, "Efectivo");
+    const businessPhone = textParameter(this.recipientPhoneNumber, "N/A");
+    const audience = message.metadata?.notify === "business" || message.metadata?.notify === "client"
+      ? message.metadata.notify
+      : "both";
 
-    const results = await Promise.allSettled([
-      this.sendTemplate(this.recipientPhoneNumber, "barbershop_appointment_v2", [
-        customerName,
-        serviceName,
-        appointmentDateTime,
-        customerPhone,
-        paymentMethod,
-        notes,
-      ]),
-      this.sendTemplate(message.recipient, "barbershop_confirmation_v2", [
-        customerName,
-        serviceName,
-        appointmentDateTime,
-        paymentMethod,
-        this.recipientPhoneNumber,
-      ]),
+    const business = audience === "client"
+      ? null
+      : this.sendTemplate(this.recipientPhoneNumber, "barbershop_appointment_v2", [
+          customerName,
+          serviceName,
+          appointmentDateTime,
+          customerPhone,
+          paymentMethod,
+          notes,
+        ]);
+    const client = audience === "business"
+      ? null
+      : this.sendTemplate(message.recipient, "barbershop_confirmation_v2", [
+          customerName,
+          serviceName,
+          appointmentDateTime,
+          paymentMethod,
+          businessPhone,
+        ]);
+
+    const [businessResult, clientResult] = await Promise.all([
+      business ? business.then(() => "ok" as const).catch((reason: unknown) => reason) : Promise.resolve(null),
+      client ? client.then(() => "ok" as const).catch((reason: unknown) => reason) : Promise.resolve(null),
     ]);
 
-    const rejectedResult = results.find((result) => result.status === "rejected");
-
-    if (rejectedResult) {
-      throw rejectedResult.reason;
+    const businessSent = audience !== "client" && businessResult === "ok";
+    const clientSent = audience !== "business" && clientResult === "ok";
+    if (businessResult && businessResult !== "ok") {
+      console.error("WhatsApp al negocio falló", businessResult);
     }
+    if (clientResult && clientResult !== "ok") {
+      console.error("WhatsApp al cliente falló", clientResult);
+    }
+    return { businessSent, clientSent };
+  }
+
+  /** Envía una plantilla ya aprobada. No la usa Rufian: el alta clásica sigue en `send`. */
+  async sendApprovedTemplate(
+    recipient: string,
+    templateName: string,
+    parameters: string[],
+    language: string = DEFAULT_TEMPLATE_LANGUAGE,
+  ): Promise<void> {
+    if (!this.isConfigured) {
+      throw new Error("WhatsApp no configurado");
+    }
+    const clean = parameters.map((value) => textParameter(value, ""));
+    if (clean.some((value) => !value)) {
+      throw new Error("Parámetro de plantilla vacío");
+    }
+    await this.sendTemplate(recipient, templateName, clean, language);
   }
 
   private async sendTemplate(
     recipientPhoneNumber: string,
     templateName: string,
     parameters: string[],
+    language: string = DEFAULT_TEMPLATE_LANGUAGE,
   ): Promise<void> {
     const url = `https://graph.facebook.com/v19.0/${this.phoneNumberId}/messages`;
     const payload = {
@@ -86,7 +137,7 @@ export class WebhookNotificationSender implements NotificationSender {
       type: "template" as const,
       template: {
         name: templateName,
-        language: { code: "es_AR" },
+        language: { code: language },
         components: [
           {
             type: "body" as const,

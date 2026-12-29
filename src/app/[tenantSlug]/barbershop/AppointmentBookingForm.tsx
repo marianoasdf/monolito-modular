@@ -5,6 +5,7 @@ import {
   BarbershopAgendaSlot,
   FeaturedBarbershopService,
 } from "../../../modules/barbershop/domain/entities/BarbershopSiteProfile";
+import { applyDaySlotOccupancy } from "../../../modules/barbershop/domain/booking/depositRules";
 import { normalizeBarbershopPhoneNumber } from "../../../modules/barbershop/domain/value-objects/normalizeBarbershopPhoneNumber";
 import { MercadoPagoPaymentBrick } from "./MercadoPagoPaymentBrick";
 
@@ -35,6 +36,7 @@ interface AppointmentBookingFormProps {
   services: FeaturedBarbershopService[];
   todayLabel: string;
   todaySlots: BarbershopAgendaSlot[];
+  blockingAppointments: Array<{ startsAt: string; durationInMinutes: number }>;
   whatsAppUrl: string;
 }
 
@@ -57,6 +59,7 @@ export function AppointmentBookingForm({
   services,
   todayLabel,
   todaySlots,
+  blockingAppointments,
   whatsAppUrl,
 }: AppointmentBookingFormProps): React.JSX.Element {
   const [selectedServiceName, setSelectedServiceName] = useState<string>(services[0]?.name ?? "");
@@ -65,16 +68,17 @@ export function AppointmentBookingForm({
   const [submitState, setSubmitState] = useState<SubmitState>({ kind: "idle" });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [pendingMercadoPagoPayment, setPendingMercadoPagoPayment] = useState<PendingMercadoPagoPayment>();
-  const [slots, setSlots] = useState<BarbershopAgendaSlot[]>(todaySlots);
+  const [blocks, setBlocks] = useState(blockingAppointments);
   const bookingSummaryRef = useRef<HTMLDivElement>(null);
   const successRef = useRef<HTMLDivElement>(null);
   const paymentRef = useRef<HTMLDivElement>(null);
 
   const selectedService =
     services.find((service) => service.name === selectedServiceName) ?? services[0];
+  const slots = applyDaySlotOccupancy(todaySlots, blocks, selectedService?.durationInMinutes ?? 30);
   const selectedSlot = slots.find((slot) => slot.startsAt === selectedSlotStartsAt);
 
-  if (slots.length === 0) {
+  if (todaySlots.length === 0) {
     return (
       <article className="tenant-card booking-card booking-card--empty">
         <a className="button booking-whatsapp" href={whatsAppUrl} rel="noreferrer" target="_blank">
@@ -194,11 +198,8 @@ export function AppointmentBookingForm({
       }
 
       const reservedStartsAt = selectedSlot.startsAt;
-      setSlots((previousSlots) =>
-        previousSlots.map((slot) =>
-          slot.startsAt === reservedStartsAt ? { ...slot, status: "occupied" } : slot,
-        ),
-      );
+      const reservedDuration = selectedService.durationInMinutes;
+      setBlocks((current) => [...current, { startsAt: reservedStartsAt, durationInMinutes: reservedDuration }]);
 
       form.reset();
       setSelectedServiceName(services[0]?.name ?? "");
@@ -298,7 +299,15 @@ export function AppointmentBookingForm({
             <select
               name="serviceName"
               value={selectedServiceName}
-              onChange={(event) => setSelectedServiceName(event.target.value)}
+              onChange={(event) => {
+                const serviceName = event.target.value;
+                setSelectedServiceName(serviceName);
+                const duration = services.find((service) => service.name === serviceName)?.durationInMinutes ?? 30;
+                const next = applyDaySlotOccupancy(todaySlots, blocks, duration);
+                setSelectedSlotStartsAt((current) =>
+                  next.some((slot) => slot.startsAt === current && slot.status === "available") ? current : "",
+                );
+              }}
               required
             >
               {services.map((service) => (

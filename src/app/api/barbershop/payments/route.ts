@@ -1,6 +1,12 @@
 import crypto from "crypto";
 import { decrypt } from "../../../../core/crypto/crypto-utils";
 import { prisma } from "../../../../core/shared/infra/prisma/prismaClient";
+import { applyDayMercadoPagoStatus, releaseExpiredDayMercadoPagoHolds } from "../../../../modules/barbershop/infra/deposits/dayMercadoPagoHold";
+import {
+  applyMercadoPagoPayment,
+  expectedMercadoPagoAmount,
+  isMercadoPagoPayable,
+} from "../../../../modules/barbershop/infra/deposits/depositService";
 import { isMercadoPagoConfig } from "../../../../modules/integrations/types";
 
 interface CreatePaymentRequest {
@@ -51,17 +57,29 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ message: "tenantId and appointmentId are required" }, { status: 400 });
   }
 
+  await releaseExpiredDayMercadoPagoHolds(body.tenantId);
+
   const appointment = await prisma.barbershopAppointment.findFirst({
     where: {
       id: body.appointmentId,
       tenantId: body.tenantId,
       paymentMethod: "mercadopago",
     },
-    select: { id: true },
   });
 
   if (!appointment) {
     return Response.json({ message: "Appointment was not found" }, { status: 404 });
+  }
+
+  // Turnos del flujo nuevo: el servidor fija el monto y rechaza turnos no pagables.
+  const expectedAmount = expectedMercadoPagoAmount(appointment);
+  const isNewFlow = expectedAmount !== null;
+
+  if (!isMercadoPagoPayable(appointment)) {
+    return Response.json(
+      { message: "Este turno ya no admite pago: venció, se canceló o ya está pagado." },
+      { status: 409 },
+    );
   }
 
   const integration = await prisma.tenantIntegration.findUnique({
@@ -88,11 +106,14 @@ export async function POST(request: Request): Promise<Response> {
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${accessToken}`,
-      "X-Idempotency-Key": crypto.randomUUID(),
+      // Flujo nuevo: clave estable por turno y tarjeta, así un doble envío no cobra dos veces.
+      "X-Idempotency-Key": isNewFlow
+        ? crypto.createHash("sha256").update(`${body.appointmentId}:${body.token ?? ""}`).digest("hex")
+        : crypto.randomUUID(),
     },
     body: JSON.stringify({
       token: body.token,
-      transaction_amount: body.transaction_amount,
+      transaction_amount: isNewFlow ? expectedAmount : body.transaction_amount,
       payment_method_id: body.payment_method_id,
       issuer_id: body.issuer_id,
       installments: body.installments,
@@ -105,6 +126,7 @@ export async function POST(request: Request): Promise<Response> {
     id?: number;
     status?: string;
     message?: string;
+    transaction_amount?: number;
   };
 
   if (!paymentResponse.ok || !paymentBody.status) {
@@ -116,13 +138,24 @@ export async function POST(request: Request): Promise<Response> {
 
   const paymentStatus = resolveAppointmentPaymentStatus(paymentBody.status);
 
-  await prisma.barbershopAppointment.updateMany({
-    where: {
-      id: body.appointmentId,
-      tenantId: body.tenantId,
-      paymentMethod: "mercadopago",
-    },
-    data: { paymentStatus },
+  if (isNewFlow) {
+    // La confirmación real la procesa el mismo camino que el webhook (deduplicado y con control de monto).
+    if (paymentBody.id !== undefined) {
+      await applyMercadoPagoPayment({
+        tenantId: body.tenantId,
+        appointmentId: body.appointmentId,
+        paymentId: String(paymentBody.id),
+        providerStatus: paymentBody.status,
+        amount: typeof paymentBody.transaction_amount === "number" ? paymentBody.transaction_amount : expectedAmount,
+      });
+    }
+    return Response.json({ paymentId: paymentBody.id, status: paymentBody.status, paymentStatus });
+  }
+
+  await applyDayMercadoPagoStatus({
+    tenantId: body.tenantId,
+    appointmentId: body.appointmentId,
+    paymentStatus,
   });
 
   return Response.json({ paymentId: paymentBody.id, status: paymentBody.status, paymentStatus });

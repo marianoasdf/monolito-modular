@@ -30,6 +30,7 @@ El script está en [prisma/create-database.sql](prisma/create-database.sql).
 
 - `DATABASE_URL` — por defecto `postgresql://postgres:postgres@localhost:5432/multi_saas?schema=public`
 - `ENCRYPTION_KEY` — 64 caracteres hexadecimales (32 bytes). El valor de ejemplo **no** sirve: `src/core/crypto/crypto-utils.ts` corta el proceso al importarse si la clave no decodifica a 32 bytes.
+- `ADMIN_SESSION_SECRET` — firma la sesión del admin. Generalo con `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
 
 4. Aplicar esquema y datos iniciales:
 
@@ -64,6 +65,7 @@ Tenants con dominio propio: ver `src/app/publicTenantHosts.ts`. En ese host, `/`
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Estructura real y responsabilidades |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Decisiones ya tomadas en el código |
 | [docs/CURRENT_STATE.md](docs/CURRENT_STATE.md) | Qué funciona, qué no, huecos |
+| [docs/tenants/mgbarber-design.md](docs/tenants/mgbarber-design.md) | Reglas y pantallas de MG Barber |
 | [docs/tenants/yoni247-business-context.md](docs/tenants/yoni247-business-context.md) | Negocio de Yoni 24/7 |
 | [docs/tenants/lafamilia-business-context.md](docs/tenants/lafamilia-business-context.md) | Negocio de La Familia |
 

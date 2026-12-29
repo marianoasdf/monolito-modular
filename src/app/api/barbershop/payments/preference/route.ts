@@ -1,5 +1,10 @@
 import { decrypt } from "../../../../../core/crypto/crypto-utils";
 import { prisma } from "../../../../../core/shared/infra/prisma/prismaClient";
+import { releaseExpiredDayMercadoPagoHolds } from "../../../../../modules/barbershop/infra/deposits/dayMercadoPagoHold";
+import {
+  expectedMercadoPagoAmount,
+  isMercadoPagoPayable,
+} from "../../../../../modules/barbershop/infra/deposits/depositService";
 import { isMercadoPagoConfig } from "../../../../../modules/integrations/types";
 import { resolvePublicTenantByHost } from "../../../../publicTenantHosts";
 
@@ -43,17 +48,27 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ message: "unitPrice must be greater than zero" }, { status: 400 });
   }
 
+  await releaseExpiredDayMercadoPagoHolds(body.tenantId);
+
   const appointment = await prisma.barbershopAppointment.findFirst({
     where: {
       id: body.appointmentId,
       tenantId: body.tenantId,
       paymentMethod: "mercadopago",
     },
-    select: { id: true },
   });
 
   if (!appointment) {
     return Response.json({ message: "Appointment was not found" }, { status: 404 });
+  }
+
+  const expectedAmount = expectedMercadoPagoAmount(appointment);
+
+  if (!isMercadoPagoPayable(appointment)) {
+    return Response.json(
+      { message: "Este turno ya no admite pago: venció, se canceló o ya está pagado." },
+      { status: 409 },
+    );
   }
 
   const integration = await prisma.tenantIntegration.findUnique({
@@ -77,46 +92,57 @@ export async function POST(request: Request): Promise<Response> {
 
   const origin = new URL(request.url).origin;
   const originHost = new URL(origin).hostname;
-  const isLocalOrigin = ["localhost", "127.0.0.1"].includes(originHost) || originHost.startsWith("192.168.");
+  const isLoopback = ["localhost", "127.0.0.1"].includes(originHost);
   const publicTenant = resolvePublicTenantByHost(new URL(request.url).host);
   const returnBasePath = publicTenant?.slug === body.tenantSlug
     ? "/payment"
     : body.tenantSlug
       ? `/${body.tenantSlug}/barbershop/payment`
       : "/barbershop/payment";
-  const preferencePayload = {
+  const preferencePayload: Record<string, unknown> = {
     purpose: "wallet_purchase",
     items: [
       {
         id: body.appointmentId,
         title: body.title || "Turno barbería",
         quantity: 1,
-        unit_price: body.unitPrice,
+        unit_price: expectedAmount ?? body.unitPrice,
         currency_id: "ARS",
       },
     ],
     external_reference: body.appointmentId,
-    ...(!isLocalOrigin
-      ? {
-          back_urls: {
-            success: `${origin}${returnBasePath}/success?appointmentId=${encodeURIComponent(body.appointmentId)}`,
-            failure: `${origin}${returnBasePath}/failure?appointmentId=${encodeURIComponent(body.appointmentId)}`,
-            pending: `${origin}${returnBasePath}/pending?appointmentId=${encodeURIComponent(body.appointmentId)}`,
-          },
-          auto_return: "approved",
-          notification_url: `${origin}/api/barbershop/payments/webhook`,
-        }
-      : {}),
   };
+  // En el celular, salir de la app de Mercado Pago tiene que volver al formulario.
+  // localhost no acepta esa vuelta; una IP de la red sí. Si Mercado Pago la rechaza, se crea igual sin ella.
+  if (!isLoopback) {
+    preferencePayload.back_urls = {
+      success: `${origin}${returnBasePath}/success?appointmentId=${encodeURIComponent(body.appointmentId)}`,
+      failure: `${origin}${returnBasePath}/failure?appointmentId=${encodeURIComponent(body.appointmentId)}`,
+      pending: `${origin}${returnBasePath}/pending?appointmentId=${encodeURIComponent(body.appointmentId)}`,
+    };
+    preferencePayload.auto_return = "approved";
+    preferencePayload.notification_url = `${origin}/api/barbershop/payments/webhook`;
+  }
 
-  const preferenceResponse = await fetch("https://api.mercadopago.com/checkout/preferences", {
+  const preferenceHeaders = {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${accessToken}`,
+  };
+  let preferenceResponse = await fetch("https://api.mercadopago.com/checkout/preferences", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${accessToken}`,
-    },
+    headers: preferenceHeaders,
     body: JSON.stringify(preferencePayload),
   });
+  if (!preferenceResponse.ok && "back_urls" in preferencePayload) {
+    delete preferencePayload.back_urls;
+    delete preferencePayload.auto_return;
+    delete preferencePayload.notification_url;
+    preferenceResponse = await fetch("https://api.mercadopago.com/checkout/preferences", {
+      method: "POST",
+      headers: preferenceHeaders,
+      body: JSON.stringify(preferencePayload),
+    });
+  }
 
   const preferenceBody = (await preferenceResponse.json().catch(() => ({}))) as {
     id?: string;

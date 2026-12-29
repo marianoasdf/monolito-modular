@@ -1,6 +1,6 @@
 import { DomainError } from "../../../../core/shared/domain/DomainError";
 
-export type BarbershopAppointmentPaymentMethod = "cash" | "mercadopago";
+export type BarbershopAppointmentPaymentMethod = "cash" | "mercadopago" | "transfer";
 export type BarbershopAppointmentPaymentStatus = "not_required" | "pending" | "paid" | "failed";
 
 export interface BarbershopAppointmentProps {

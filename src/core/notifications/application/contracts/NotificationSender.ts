@@ -14,9 +14,17 @@ export interface NotificationMessage {
     fulfillmentType?: string;
     paymentMethod?: string;
     deliveryAddress?: string;
+    /** Por defecto se avisa al negocio y al cliente. La transferencia pendiente avisa solo al negocio. */
+    notify?: "business" | "client" | "both";
   };
 }
 
+/** Resultado de un envío. Un lado puede salir aunque el otro falle. */
+export interface NotificationDelivery {
+  businessSent: boolean;
+  clientSent: boolean;
+}
+
 export interface NotificationSender {
-  send(message: NotificationMessage): Promise<void>;
+  send(message: NotificationMessage): Promise<NotificationDelivery>;
 }

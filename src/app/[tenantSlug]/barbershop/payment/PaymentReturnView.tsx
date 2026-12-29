@@ -6,6 +6,8 @@ import { prisma } from "../../../../core/shared/infra/prisma/prismaClient";
 import { buildGetBarbershopSiteProfileService } from "../../../../modules/barbershop/infra/container/buildGetBarbershopSiteProfileService";
 import { resolvePublicTenantByHost } from "../../../publicTenantHosts";
 import { MercadoPagoPaymentBrick } from "../MercadoPagoPaymentBrick";
+import { PaymentReturnSite } from "../site/PaymentReturnSite";
+import { hasBarbershopSiteProfile } from "../site/siteProfiles";
 
 const RESULT_COPY: Record<string, { eyebrow: string; title: string; message: string }> = {
   success: {
@@ -46,6 +48,18 @@ export async function PaymentReturnView({
   const headersList = await headers();
   const publicTenant = resolvePublicTenantByHost(headersList.get("host"));
   const homeHref = publicTenant?.slug === tenantSlug ? "/" : `/${tenantSlug}/barbershop`;
+  if (hasBarbershopSiteProfile(tenantSlug)) {
+    // MG Barber: vista con el diseño nuevo y estado real leído de la base.
+    const site = await PaymentReturnSite({
+      tenantId: tenant.tenantId,
+      tenantSlug,
+      paymentResult,
+      appointmentId,
+      homeHref,
+    });
+    if (site) return site;
+  }
+
   let retryPayment: { appointmentId: string; serviceName: string; priceInArs: number } | null = null;
 
   if (paymentResult === "failure" && appointmentId) {

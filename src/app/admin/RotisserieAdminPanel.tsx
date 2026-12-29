@@ -86,6 +86,7 @@ export async function RotisserieAdminPanel({
     "weekly-menu-too-long": "Cada día del menú semanal puede tener hasta 500 caracteres.",
     save: "No se pudieron guardar los cambios. Probá de nuevo.",
     "password-wrong": "La clave actual no coincide.",
+    "password-attempts": "Demasiados intentos. Probá de nuevo en unos minutos.",
     "password-short": "La clave nueva tiene que tener al menos 8 caracteres.",
     "password-mismatch": "La clave nueva y la repetición no coinciden.",
     "password-missing": "Este negocio todavía no tiene una clave propia. Se carga con el script de alta.",
@@ -99,6 +100,8 @@ export async function RotisserieAdminPanel({
           <h1 className="display-title admin-title">Entrar</h1>
           <p className="lead admin-lead">Controlá stock, precios y valor de envío.</p>
           {error === "invalid-password" ? <div className="booking-feedback booking-feedback--error"><strong>Clave incorrecta.</strong></div> : null}
+          {error === "too-many-attempts" ? <div className="booking-feedback booking-feedback--error"><strong>Demasiados intentos. Probá de nuevo en unos minutos.</strong></div> : null}
+          {error === "session-unavailable" ? <div className="booking-feedback booking-feedback--error"><strong>El acceso al panel no está disponible. Avisale a soporte.</strong></div> : null}
           {process.env.NODE_ENV !== "production" && !tenant.auth?.adminPasswordHash && !tenant.auth?.supportPasswordHash ? <div className="booking-feedback booking-feedback--success"><strong>Clave local: admin-local</strong></div> : null}
           <form action={loginAdminAction} className="admin-login-form">
             <input name="basePath" type="hidden" value={basePath} />

@@ -141,16 +141,25 @@ export function MercadoPagoPaymentBrick({
                   ...formData,
                 }),
               });
-              const payment = (await paymentResponse.json().catch(() => ({}))) as { message?: string };
+              const payment = (await paymentResponse.json().catch(() => ({}))) as {
+                message?: string;
+                status?: string;
+                paymentStatus?: string;
+              };
 
               if (!paymentResponse.ok) {
                 throw new Error(payment.message || "No se pudo procesar el pago.");
               }
 
+              if (payment.paymentStatus === "failed" || payment.status === "rejected" || payment.status === "cancelled") {
+                throw new Error("El pago no se acreditó. Podés intentar de nuevo: el horario sigue guardado.");
+              }
+
               const host = window.location.hostname;
               const isLocalHost = ["localhost", "127.0.0.1"].includes(host) || host.startsWith("192.168.");
               const returnBasePath = isLocalHost ? `/${tenantSlug}/barbershop/payment` : "/payment";
-              window.location.href = `${returnBasePath}/success?appointmentId=${encodeURIComponent(appointmentId)}`;
+              const outcome = payment.paymentStatus === "paid" || payment.status === "approved" ? "success" : "pending";
+              window.location.href = `${returnBasePath}/${outcome}?appointmentId=${encodeURIComponent(appointmentId)}`;
             },
             onError: () => {
               setIsLoading(false);
@@ -176,7 +185,7 @@ export function MercadoPagoPaymentBrick({
   }, [appointmentId, priceInArs, serviceName, tenantId, tenantSlug]);
 
   return (
-    <div className="mercadopago-brick-wrapper">
+    <div id="mg-payment-brick" className="mercadopago-brick-wrapper">
       {isLoading ? <span className="mercadopago-brick-status">Preparando Mercado Pago...</span> : null}
       <div id={containerId} />
       {message ? <span className="mercadopago-brick-status">{message}</span> : null}

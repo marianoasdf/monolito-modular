@@ -14,7 +14,7 @@
 ## Cómo operan hoy
 
 - **Instagram:** `@lafamiliarotiseriayviandas` (oct 2026: 870 seguidores, 52 publicaciones; en jun 2026 eran ~373 y 15). Bio: "Concordia. MENÚ DEL DÍA $6.000. Comida casera lista para disfrutar. Almuerzos y Cenas. Rotisería. Delivery. Pedí por WhatsApp". Publican el menú del día, reels y destacados (Olla Solidaria, Comidas, Clientes, Pedidos, Menú, Nosotros).
-- **Grupo de WhatsApp:** "Menú del día | La Familia", creado 16/4/26. **220 miembros** en oct 2026 (72–80 en jun). Ahí publican el menú **todos los días**. El sitio no muestra el link de invitación: el grupo queda para quien ya está, y los pedidos nuevos entran por la web.
+- **Grupo de WhatsApp:** "Menú del día | La Familia", creado 16/4/26. **220 miembros** en oct 2026 (72–80 en jun). Ahí publican el menú **todos los días**. El sitio no muestra el link de invitación (`whatsappGroup` queda vacío a propósito): el grupo queda para quien ya está, y los pedidos nuevos entran por la web.
 - **WhatsApp Business:** `wa.me/+5493455086144` (+54 9 3455 08-6144). Perfil: "Horarios de lunes a sábado de 10hs a 14:30hs y de 20hs a 1:00hs. Envíos a domicilio en Concordia, Entre Ríos. Pedí la carta por Whatsapp. Pedí unirte al grupo del menú." Dirección: **Balcarce 107, E3202 Concordia, Entre Ríos**.
 - **Pedidos:** por WhatsApp, contestados **manualmente**.
 - **Delivery** y retiro.
@@ -24,7 +24,7 @@
 
 - *"¿Qué es lo que más te preguntan por WhatsApp?"* → **"Siempre piden la carta o qué menú hay hoy."**
 - No alcanzan a responder rápido porque **están cocinando**.
-- Mejora prevista: **WhatsApp Cloud** (se implementará más adelante, fase posterior).
+- Los avisos automáticos de pedidos por WhatsApp Cloud ya están implementados (ver [Notas para próximas fases](#notas-para-próximas-fases)).
 
 ## Ritmo del día (validado con la dueña)
 
@@ -75,7 +75,7 @@ Web con **pedidos automáticos** que reemplace la dependencia del grupo de Whats
 - Objetivo: reducir mensajes repetitivos ("qué hay hoy" / "qué hay disponible") y **acelerar ventas** sin frenar a quien está cocinando.
 - El grupo de WhatsApp actual es **solo informativo (no interactivo)**; la web aporta la parte transaccional.
 
-## Medios de pago (previstos)
+## Medios de pago
 
 - **Efectivo**
 - **Transferencia**
@@ -109,9 +109,10 @@ Perfil de WhatsApp Business en oct 2026 (es lo que muestra el sitio, en `sitePro
 
 ## Decisiones del proyecto
 
-- **Dominio público:** `lafamiliaroti.com` (y `www`), declarado en `src/app/publicTenantHosts.ts`. El `slug` interno del tenant sigue siendo `lafamilia`.
-- Mantener la lógica actual pero mejorada con: link a WhatsApp, link al grupo y **pedidos automáticos**.
-- **Sitio público (oct 2026):** usa el sitio rediseñado de rotisería (`src/app/[tenantSlug]/rotisserie/site`). Marca negra con isologo de tenedor y cuchillo, Cinzel para "LA FAMILIA · Rotisería y viandas". El perfil de marca, contacto y horarios está en `siteProfiles.ts`; no hay nada de esto en la base. El menú del día se toma de la categoría cuyo nombre matchea "Menú del día" y de `RotisserieTenantSettings.weeklyMenu`.
+- **Dominio público:** `lafamiliaroti.com`. El `slug` interno sigue siendo `lafamilia`.
+- Mantener la lógica actual pero mejorada con link a WhatsApp y **pedidos automáticos**.
+- **Sitio público (oct 2026):** usa el sitio rediseñado de rotisería (ver [ARCHITECTURE](../ARCHITECTURE.md)). Marca negra con isologo de tenedor y cuchillo, Cinzel para "LA FAMILIA · Rotisería y viandas" e Inter para el texto. Muestra "Abierto/Cerrado ahora", dirección, horarios, WhatsApp e Instagram; esos datos están en `siteProfiles.ts` y no en la base. El menú del día se toma de la categoría cuyo nombre matchea "Menú del día" y de `RotisserieTenantSettings.weeklyMenu`.
+- **Pantalla:** menú del día destacado con la semana plegada, chips de categorías fijos arriba, "+" por producto, barra inferior con el total y checkout en una hoja. La confirmación da un código corto y vuelve a la carta, sin pedir un WhatsApp extra.
 
 ## Notas para próximas fases
 

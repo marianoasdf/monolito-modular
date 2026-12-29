@@ -1,8 +1,24 @@
 import Link from "next/link";
 import { AppointmentBookingForm } from "./AppointmentBookingForm";
 import { BarbershopSiteProfile } from "../../../modules/barbershop/domain/entities/BarbershopSiteProfile";
+import { BarbershopSite } from "./site/BarbershopSite";
+import { resolveBarbershopSiteProfile } from "./site/siteProfiles";
 
-export function BarbershopTenantView({ site }: { site: BarbershopSiteProfile }): React.JSX.Element {
+export function BarbershopTenantView({
+  site,
+  calendarEnabled = false,
+}: {
+  site: BarbershopSiteProfile;
+  /** Calendario por fecha y seña. Apagado: la interfaz nueva reserva solo el día de hoy y sin seña. */
+  calendarEnabled?: boolean;
+}): React.JSX.Element {
+  // Sitio rediseñado: solo para los slugs con perfil (MG Barber). El resto sigue con el clásico.
+  const siteProfile = resolveBarbershopSiteProfile(site.tenantSlug);
+
+  if (siteProfile) {
+    return <BarbershopSite calendarEnabled={calendarEnabled} profile={siteProfile} site={site} />;
+  }
+
   return (
     <>
       <section className="agenda-shell">
@@ -27,6 +43,7 @@ export function BarbershopTenantView({ site }: { site: BarbershopSiteProfile }):
           services={site.featuredServices}
           todayLabel={site.todayLabel}
           todaySlots={site.todaySlots}
+          blockingAppointments={site.blockingAppointments}
           whatsAppUrl={site.whatsAppUrl}
         />
       </section>

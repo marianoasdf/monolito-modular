@@ -22,6 +22,10 @@ model Tenant {
   customers            BarbershopCustomer[]
   appointments         BarbershopAppointment[]
   settings             BarbershopTenantSettings?
+  depositDates         BarbershopDepositDate[]
+  scheduleExceptions   BarbershopScheduleException[]
+  appointmentEvents    BarbershopAppointmentEvent[]
+  paymentEvents        BarbershopPaymentEvent[]
   auth                 TenantAuth?
   integrations         TenantIntegration[]
   rotisserieCategories RotisserieCategory[]
@@ -41,6 +45,14 @@ model BarbershopTenantSettings {
   phone          String?
   weeklySchedule Json?
   expressSlots   Json?
+  transferAlias  String?
+  transferCbu    String?
+  transferHolder String?
+  /** Último día reservable del calendario (YYYY-MM-DD, hora Argentina). Vacío: solo hoy. */
+  bookingLimitDate String?
+  mpHoldMinutes  Int      @default(30)
+  /** Calendario hasta bookingLimitDate y seña. Apagado: la reserva sigue siendo la del día. */
+  mgCalendarEnabled Boolean @default(false)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
   tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -77,16 +89,90 @@ model BarbershopAppointment {
   notes             String?
   paymentMethod     String                      @default("cash")
   paymentStatus     String                      @default("not_required")
+  totalInArs        Int?
+  depositRequired   Boolean                     @default(false)
+  depositAmountInArs Int?
+  depositMethod     String?
+  depositStatus     String?
+  holdExpiresAt     DateTime?
+  mpPaymentId       String?
+  rescheduledOnce   Boolean                     @default(false)
+  /** Null: el aviso todavía no correspondía. False: se intentó y no salió. */
+  businessWhatsappSent Boolean?
+  clientWhatsappSent   Boolean?
   createdAt         DateTime                    @default(now())
   updatedAt         DateTime                    @updatedAt
   tenant            Tenant                      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   customer          BarbershopCustomer          @relation(fields: [tenantId, customerId], references: [tenantId, id], onDelete: Restrict)
 
-  @@unique([tenantId, barberId, startsAt])
+  // Unicidad (tenantId, barberId, startsAt) solo para status = SCHEDULED: índice parcial
+  // "barbershop_appointments_active_slot_key" creado por SQL en la migración 20261214180000.
+  @@index([tenantId, barberId, startsAt])
   @@index([tenantId])
   @@index([tenantId, customerId])
   @@index([tenantId, startsAt])
+  @@index([depositStatus, holdExpiresAt])
   @@map("barbershop_appointments")
+}
+
+/// Fechas (YYYY-MM-DD, hora Argentina) que exigen seña del 50%, cargadas por el admin.
+model BarbershopDepositDate {
+  id        String   @id @default(cuid())
+  tenantId  String
+  date      String
+  createdAt DateTime @default(now())
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, date])
+  @@map("barbershop_deposit_dates")
+}
+
+/// Excepción de agenda de MG para una fecha (YYYY-MM-DD, hora Argentina).
+/// Sin fila: vale weeklySchedule. times vacío: ese día queda cerrado.
+model BarbershopScheduleException {
+  id        String   @id @default(cuid())
+  tenantId  String
+  date      String
+  times     String[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, date])
+  @@map("barbershop_schedule_exceptions")
+}
+
+/// Historial append-only de cambios de estado de seña/turno.
+model BarbershopAppointmentEvent {
+  id            String                @id @default(cuid())
+  tenantId      String
+  appointmentId String
+  fromStatus    String?
+  toStatus      String
+  actor         String
+  detail        String?
+  createdAt     DateTime              @default(now())
+  tenant        Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, appointmentId])
+  @@map("barbershop_appointment_events")
+}
+
+/// Notificaciones de pago ya procesadas (deduplicación por pago y estado).
+model BarbershopPaymentEvent {
+  id            String   @id @default(cuid())
+  tenantId      String
+  provider      String
+  providerPaymentId String
+  providerStatus String
+  appointmentId String?
+  amount        Float?
+  createdAt     DateTime @default(now())
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerPaymentId, providerStatus])
+  @@index([tenantId, appointmentId])
+  @@map("barbershop_payment_events")
 }
 
 model TenantAuth {

@@ -9,3 +9,22 @@ coverage
 .env.production.local
 .env.test.local
 .vercel
+
+# IntelliJ / JetBrains
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+.junie/
+
+# Referencias locales del diseño. Tienen datos personales y no se versionan.
+docs/tenants/mgbarber-referencias/
+
+# Next.js / TypeScript
+.next/
+*.tsbuildinfo
+
+# Logs
+npm-debug.log*
+

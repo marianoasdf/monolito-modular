@@ -17,8 +17,23 @@ export class InMemoryRateLimiter {
     private readonly windowInMs: number,
   ) {}
 
+  reset(key: string): void {
+    this.entries.delete(key);
+  }
+
+  /** Devuelve un intento que no llegó a usarse. */
+  refund(key: string): void {
+    const current = this.entries.get(key);
+    if (current && current.count > 0) current.count -= 1;
+  }
+
   consume(key: string): RateLimitResult {
     const now = Date.now();
+    if (this.entries.size > 1000) {
+      for (const [storedKey, entry] of this.entries) {
+        if (entry.expiresAt <= now) this.entries.delete(storedKey);
+      }
+    }
     const current = this.entries.get(key);
 
     if (!current || current.expiresAt <= now) {

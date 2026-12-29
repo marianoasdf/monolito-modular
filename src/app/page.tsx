@@ -4,6 +4,8 @@ import { BarbershopTenantView } from "./[tenantSlug]/barbershop/BarbershopTenant
 import { RotisserieTenantSite } from "./[tenantSlug]/rotisserie/RotisserieTenantSite";
 import { resolvePublicTenantByHost } from "./publicTenantHosts";
 import { buildGetBarbershopSiteProfileService } from "../modules/barbershop/infra/container/buildGetBarbershopSiteProfileService";
+import { readMgCalendarEnabled } from "../modules/barbershop/infra/deposits/mgCalendarFlag";
+import { hasBarbershopSiteProfile } from "./[tenantSlug]/barbershop/site/siteProfiles";
 import { PlatformHome } from "./platform/PlatformHome";
 
 export default async function HomePage(): Promise<React.JSX.Element> {
@@ -19,7 +21,11 @@ export default async function HomePage(): Promise<React.JSX.Element> {
       notFound();
     }
 
-    return <BarbershopTenantView site={site} />;
+    const calendarEnabled = hasBarbershopSiteProfile(site.tenantSlug)
+      ? await readMgCalendarEnabled(site.tenantId)
+      : false;
+
+    return <BarbershopTenantView calendarEnabled={calendarEnabled} site={site} />;
   }
 
   if (publicTenant?.vertical === "rotisserie") {

@@ -2,7 +2,9 @@
 
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { InMemoryRateLimiter } from "../../core/shared/infra/http/InMemoryRateLimiter";
 import { prisma } from "../../core/shared/infra/prisma/prismaClient";
 import { normalizeBarbershopPhoneNumber } from "../../modules/barbershop/domain/value-objects/normalizeBarbershopPhoneNumber";
 import {
@@ -20,6 +22,8 @@ import {
 import {
   clearAdminAuthenticated,
   isAdminAuthenticated,
+  isAdminSessionConfigured,
+  readAdminAccess,
   setAdminAuthenticated,
   changeBusinessAdminPassword,
   matchAdminPassword,
@@ -131,28 +135,57 @@ async function resolveAuthenticatedTenant(formData: FormData): Promise<{
   return { basePath, tenantSlug, tenantId: tenant.id };
 }
 
+const PASSWORD_ATTEMPTS = 5;
+const PASSWORD_WINDOW_MS = 15 * 60_000;
+const loginLimiter = new InMemoryRateLimiter(PASSWORD_ATTEMPTS, PASSWORD_WINDOW_MS);
+const changePasswordLimiter = new InMemoryRateLimiter(PASSWORD_ATTEMPTS, PASSWORD_WINDOW_MS);
+
+/** Se cuenta antes de comparar la clave, para frenar también los intentos en paralelo. */
+async function attemptKey(tenantSlug: string): Promise<string> {
+  const requestHeaders = await headers();
+  const ip =
+    requestHeaders.get("x-forwarded-for")?.split(",")[0]?.trim() || requestHeaders.get("x-real-ip") || "unknown";
+  return `${tenantSlug.slice(0, 100)}|${ip.slice(0, 100)}`;
+}
+
 export async function loginAdminAction(formData: FormData): Promise<void> {
   const basePath = resolveBasePath(formData);
   const tenantSlug = resolveTenantSlug(formData);
   const password = `${formData.get("password") || ""}`;
+
+  if (!isAdminSessionConfigured()) {
+    console.error("ADMIN_SESSION_SECRET falta o tiene menos de 32 bytes. El login de admin está deshabilitado.");
+    redirect(`${basePath}?error=session-unavailable`);
+  }
+
+  const key = await attemptKey(tenantSlug);
+  if (!loginLimiter.consume(key).allowed) {
+    redirect(`${basePath}?error=too-many-attempts`);
+  }
+
   const access = await matchAdminPassword(tenantSlug, password);
 
-  if (!access) {
+  if (!access || !(await setAdminAuthenticated(tenantSlug, access))) {
     redirect(`${basePath}?error=invalid-password`);
   }
 
+  loginLimiter.reset(key);
   console.info(`admin login slug=${tenantSlug} access=${access}`);
-  await setAdminAuthenticated(tenantSlug);
   redirect(basePath);
 }
 
 export async function changeAdminPasswordAction(formData: FormData): Promise<void> {
   const basePath = resolveBasePath(formData);
   const tenantSlug = resolveTenantSlug(formData);
-  const authenticated = await isAdminAuthenticated(tenantSlug);
+  const access = await readAdminAccess(tenantSlug);
 
-  if (!authenticated) {
+  if (!access) {
     redirect(`${basePath}?error=auth`);
+  }
+
+  const key = await attemptKey(tenantSlug);
+  if (!changePasswordLimiter.consume(key).allowed) {
+    redirect(`${basePath}?error=password-attempts`);
   }
 
   const result = await changeBusinessAdminPassword(
@@ -163,9 +196,14 @@ export async function changeAdminPasswordAction(formData: FormData): Promise<voi
   );
 
   if (result !== "ok") {
+    // Solo cuentan las claves incorrectas.
+    if (result !== "wrong") changePasswordLimiter.refund(key);
     redirect(`${basePath}?error=password-${result}`);
   }
 
+  changePasswordLimiter.reset(key);
+  // La clave nueva invalida las sesiones anteriores; quien la cambió sigue adentro.
+  await setAdminAuthenticated(tenantSlug, access);
   redirect(`${basePath}?password=1`);
 }
 
@@ -854,19 +892,22 @@ export async function deleteRotisserieCategoryAction(categoryId: string, formDat
 }
 
 export async function cancelAppointmentAction(formData: FormData): Promise<void> {
-  const basePath = resolveBasePath(formData);
-  const tenantSlug = resolveTenantSlug(formData);
-  const authenticated = await isAdminAuthenticated(tenantSlug);
-
-  if (!authenticated) {
-    redirect(`${basePath}?error=auth`);
-  }
+  const { basePath, tenantSlug, tenantId } = await resolveAuthenticatedTenant(formData);
 
   const appointmentId = `${formData.get("appointmentId") || ""}`;
-  const tenantId = `${formData.get("tenantId") || ""}`;
 
-  if (!appointmentId || !tenantId) {
+  if (!appointmentId) {
     redirect(basePath);
+  }
+
+  const depositAppointment = await prisma.barbershopAppointment.findFirst({
+    where: { id: appointmentId, tenantId, depositRequired: true },
+    select: { id: true },
+  });
+
+  if (depositAppointment) {
+    // Los turnos con seña no se borran: se conserva el registro y su historial.
+    redirect(`${basePath}?error=deposit-use_cancel_form`);
   }
 
   await prisma.barbershopAppointment.deleteMany({

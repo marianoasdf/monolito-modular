@@ -23,8 +23,12 @@ export interface BarbershopSiteProfile {
   specialty: string;
   phone: string;
   whatsAppUrl: string;
+  /** Alias, CVU y titular cargados en el panel. Null si falta alguno. */
+  bankTransfer: { alias: string; cbu: string; holder: string } | null;
   businessHours: string;
   todayLabel: string;
   todaySlots: BarbershopAgendaSlot[];
+  /** Turnos de hoy que todavía ocupan horario. La grilla los cruza con la duración del servicio elegido. */
+  blockingAppointments: Array<{ startsAt: string; durationInMinutes: number }>;
   featuredServices: FeaturedBarbershopService[];
 }

@@ -1,4 +1,6 @@
-# Arquitectura actual
+# Arquitectura
+
+Cómo está armado el sistema. El porqué está en [DECISIONS](DECISIONS.md) y el estado en [CURRENT_STATE](CURRENT_STATE.md). Cada negocio tiene su documento: [MG Barber](tenants/mgbarber-design.md), [La Familia](tenants/lafamilia-business-context.md) y [Yoni 24/7](tenants/yoni247-business-context.md).
 
 Un proceso Next.js, un `PrismaClient` y una base PostgreSQL. Los módulos no tienen base ni deploy propios. La separación es de carpetas y de quién puede importar a quién.
 
@@ -7,12 +9,11 @@ Un proceso Next.js, un `PrismaClient` y una base PostgreSQL. Los módulos no tie
 ```text
 src/app/                  shell: páginas, layouts, route handlers, server actions
   publicTenantHosts.ts    dominio público → slug y vertical
-  [tenantSlug]/rotisserie/site/  sitio rediseñado de rotisería (perfil por slug, Tailwind)
   page.tsx                home de plataforma, o el sitio del tenant si el host matchea
-  platform/               panel de plataforma: directorio de tenants y componentes (Tailwind)
-  platform/               panel de plataforma: directorio de tenants y componentes (Tailwind)
+  Shell.tsx               marco según host y ruta
+  platform/               panel de plataforma: directorio de tenants y componentes
   admin/                  login y paneles (barbería y rotisería)
-  api/barbershop/         alta de turno y Mercado Pago
+  api/barbershop/         altas de turno, Mercado Pago y vencimientos
   api/rotisserie/orders/  alta de pedido
   [tenantSlug]/           páginas por slug
 src/modules/barbershop/   turnos
@@ -23,20 +24,16 @@ prisma/                   schema, migraciones, seed
 scripts/                  provisioning puntual (no corre en el request path)
 ```
 
-No existen los route groups `(public)` / `(tenant)`, ni `src/app/api/gym`, ni `src/app/api/core`. Esas carpetas estaban en una guía anterior y no se implementaron.
+Dentro de un módulo vertical:
 
-Dentro de un módulo vertical la intención es:
-
-- `domain`: entidades, value objects, contratos de repositorio. Sin Next, Prisma ni `fetch`.
+- `domain`: entidades, value objects, reglas puras, contratos de repositorio. Sin Next, Prisma ni `fetch`.
 - `application`: casos de uso (`*Service`) y DTOs (`Command` / `Query`).
 - `interface/http`: controllers y validación del body.
 - `infra`: repositorios Prisma, composición (`infra/container/build*`) y settings.
 
-`src/app` debería limitarse a traducir HTTP/UI. En la práctica también concentra el admin, Mercado Pago y parte del cableado de tenant. Ver excepciones abajo.
-
 ## Dependencias
 
-Dirección esperada: `app` → `interface` / `container` → `application` → `domain`, e `infra` implementa contratos del dominio.
+Dirección esperada: `app` → `interface` / `container` → `application` → `domain`, e `infra` implementa contratos del dominio. `src/app` debería limitarse a traducir HTTP/UI.
 
 `core` puede usarlo cualquier módulo. Un módulo vertical no debe importar el dominio de otro. `modules/integrations` lo usan los containers y las rutas de pago; no es un vertical.
 
@@ -44,90 +41,135 @@ Composición manual, sin contenedor de DI: `buildCreateBarbershopAppointmentCont
 
 Imports relativos. `tsconfig.json` no define `paths`.
 
-## Flujos que existen
+### Excepciones a las capas
 
-**Turno**
+Estas piezas no siguen controller → service → repository. No copiarlas al extender un módulo:
 
-1. La página arma el perfil con `GetBarbershopSiteProfileService` (slots del día, servicios fijos).
-2. El formulario hace `POST /api/barbershop/appointments` con `tenantId` en el body.
-3. Rate limit en memoria (10 pedidos / 60 s por IP).
-4. `CreateBarbershopAppointmentController` → `CreateBarbershopAppointmentService`.
-5. El servicio reutiliza o crea `BarbershopCustomer` por teléfono, rechaza el slot si ese `barberId` ya lo tiene, persiste y dispara WhatsApp. Si WhatsApp falla, el turno queda creado.
-
-**Pedido**
-
-1. `/{slug}/rotisserie/carta` (o `/` en el dominio del tenant) renderiza `RotisserieTenantSite`, que carga el catálogo disponible y los settings. Si el tenant tiene perfil en `src/app/[tenantSlug]/rotisserie/site/siteProfiles.ts` (hoy solo `lafamilia`) usa el sitio rediseñado; si no, la carta clásica (`LegacyRotisserieCatalog` + `OrderExperience`, hoy Yoni).
-2. `POST /api/rotisserie/orders` exige `tenantSlug`. El servidor resuelve `tenantId`. El id del body no se usa como fuente de verdad.
-3. `CreateOrderService` valida teléfono AR, productos disponibles y stock, suma el envío si es delivery, persiste y notifica. Si la notificación falla, el pedido queda creado.
-
-**Pago de turno (Mercado Pago)**
-
-Vive en route handlers, no en un caso de uso:
-
-- `GET /api/barbershop/payments/config` — public key
-- `POST /api/barbershop/payments` — cobro con el token del Brick
-- `POST /api/barbershop/payments/preference` — Checkout Pro
-- `POST /api/barbershop/payments/webhook` — actualiza `paymentStatus`
-
-El turno se crea antes, con `paymentStatus = pending` si el medio es Mercado Pago.
+- Mercado Pago habla con Prisma y con la API desde `src/app/api/barbershop/payments`.
+- El admin lee y escribe Prisma en los paneles y en las server actions.
+- Las rutas `/api/barbershop/mg/*` y `depositActions.ts` llaman directo a `depositService.ts`, que usa Prisma.
+- `CreateOrderService` lee `rotisserieTenantSettings` con Prisma.
+- El perfil público de barbería lee settings con SQL crudo.
 
 ## Multi-tenant
 
-Tabla `tenants`. El resto de las tablas de negocio llevan `tenantId` (ítems de pedido también).
-
-Resolución:
+Tabla `tenants`. Las tablas de negocio llevan `tenantId`, incluidos los ítems de pedido.
 
 - Por host: `resolvePublicTenantByHost` en `src/app/publicTenantHosts.ts`.
-- Por slug de URL: `resolveTenantContextBySlug` lee `tenants` y devuelve `{ tenantId, tenantSlug }`.
-- `TenantContext` es solo esa pareja. No hay middleware de tenant ni usuario de request.
+- Por slug de URL: `resolveTenantContextBySlug` devuelve `{ tenantId, tenantSlug }`. `TenantContext` es solo esa pareja; no hay middleware de tenant ni usuario de request.
+- En APIs: rotisería y `/api/barbershop/mg/*` reciben `tenantSlug` y el servidor resuelve el id. `POST /api/barbershop/appointments` y las rutas de pago reciben `tenantId` (y en pagos `appointmentId`) y filtran con ese par.
 
-Hosts declarados hoy: `mgbarber`, `rufianbarbershop`, `lafamilia` (`lafamiliaroti.com`), `yoni247`. `next.config.js` repite los hosts de La Familia y de Yoni para rewrites (`/privacy`, `/terms`, `/order/:id`) y para redirigir `/{slug}/...` a `/` en ese dominio.
+Hosts, todos con `www`: `mgbarber.xyz`, `rufianbarbershop.com`, `lafamiliaroti.com`, `yoni24hs.com`. `next.config.js` repite los de La Familia y Yoni para rewrites (`/privacy`, `/terms`, `/order/:id`) y para redirigir `/{slug}/...` a `/`. Un dominio nuevo no obtiene esos rewrites solo.
 
-En un host público, `/` renderiza la vertical de ese tenant y el layout oculta la navegación de la plataforma (`Shell`).
+En un host público, `/` renderiza la vertical del tenant y `Shell` oculta la navegación de la plataforma.
 
 ## Datos
 
-Un datasource Prisma (`DATABASE_URL`). Modelos: `Tenant`, settings y turnos/clientes de barbería, `TenantAuth`, `TenantIntegration`, catálogo y pedidos de rotisería. Precios de rotisería y costo de envío están en centavos de ARS.
+Un datasource Prisma (`DATABASE_URL`). Modelos: `Tenant`, `TenantAuth`, `TenantIntegration`, settings, clientes, turnos y señas de barbería, catálogo y pedidos de rotisería. No hay tablas de usuarios, membresías ni gimnasio.
 
-No hay tablas de usuarios, membresías, pagos ni gimnasio.
+Rotisería guarda precios y envío en centavos enteros (`*InCents`); el admin convierte al guardar. Barbería usa pesos enteros (`*InArs`).
 
-El seed (`prisma/seed.js`) crea tenants de demo (`crown`, `heritage`, `northline`), las dos barberías reales, La Familia y Yoni. Settings, categorías y productos usan `upsert` con `update: {}` (no pisan filas existentes). Los clientes de barbería del seed sí actualizan nombre y teléfono si el número ya existe.
+El seed (`prisma/seed.js`) crea tenants de demo (`crown`, `heritage`, `northline`), las dos barberías reales, La Familia y Yoni. Tenants, settings y catálogo se crean sin pisar filas (`update: {}`). Los clientes de barbería del seed sí actualizan nombre y teléfono si el número existe.
 
 ## Autenticación
 
 No hay usuarios finales ni sesión de cliente.
 
-El admin es una cookie httpOnly por tenant, `admin_session_{slug}`, valor fijo `"ok"`, 12 horas. El login acepta `TenantAuth.adminPasswordHash` (negocio) o `TenantAuth.supportPasswordHash` (soporte). Al entrar, el servidor registra el slug y cuál de las dos coincidió. El formulario del panel solo reemplaza la clave del negocio, y exige la clave actual de negocio. `scripts/set-support-password.ts` carga o reemplaza la de soporte y no pisa la del negocio; si además viene `ADMIN_PASSWORD` y el negocio todavía no tiene clave, la crea. Fuera de producción, `admin-local` entra solo cuando las dos claves están vacías.
+El login acepta `TenantAuth.adminPasswordHash` (negocio) o `supportPasswordHash` (soporte) y registra el slug y cuál coincidió. El panel solo reemplaza la clave del negocio y exige la actual. `scripts/set-support-password.ts` carga o rota la de soporte; si además recibe `ADMIN_PASSWORD` y el negocio no tiene clave, la crea. Fuera de producción, `admin-local` entra cuando las dos están vacías. En producción un tenant sin clave no admite ingreso.
 
-- Producción: `/admin` elige el panel según el host. Las rutas `/{slug}/.../admin` responden 404.
-- Local: `/admin` redirige a MG Barber. El admin por slug sigue disponible.
+La sesión es una cookie httpOnly por tenant, `admin_session_{slug}`, de 12 horas. Lleva `tenantId`, slug, tipo de acceso y vencimiento, firmados con HMAC-SHA256 (`src/core/crypto/adminSessionToken.ts`). `isAdminAuthenticated` en `src/app/admin/auth.ts` verifica firma, vencimiento y tenant. La firma incluye el hash de la clave usada, sin guardarlo en la cookie: cambiar o rotar esa clave cierra sus sesiones, y quien la cambia desde el panel recibe una nueva.
 
-Las server actions de `src/app/admin/actions.ts` revisan esa cookie antes de escribir.
+`ADMIN_SESSION_SECRET` debe tener al menos 32 bytes aleatorios en hex o base64, uno distinto por entorno. Sin un valor válido el login queda deshabilitado y ninguna sesión vale. Cambiarlo cierra todas las sesiones.
+
+Login y cambio de clave admiten, cada uno, 5 intentos fallidos cada 15 minutos por tenant e IP, contados en memoria. Un acierto reinicia la cuenta.
+
+- Producción: `/admin` elige el panel según el host. `/{slug}/.../admin` responde 404.
+- Local: `/admin` redirige a MG Barber y el admin por slug está disponible.
+
+Las server actions de `actions.ts` y `depositActions.ts` revisan la cookie y resuelven el tenant desde el slug autenticado.
 
 ## Integraciones
 
-`TenantIntegration` es única por `(tenantId, provider)`. `provider` es el string `whatsapp` o `mercadopago`. `config` es JSON. Access token y API token se guardan cifrados (`encrypt` / `decrypt` en `src/core/crypto/crypto-utils.ts`). Hace falta `ENCRYPTION_KEY` de 32 bytes en hex para importar ese módulo.
+`TenantIntegration` es única por `(tenantId, provider)`, con `provider` `whatsapp` o `mercadopago` y `config` JSON. Los tokens van cifrados con AES-256-GCM (`src/core/crypto/crypto-utils.ts`), que exige `ENCRYPTION_KEY` de 32 bytes en hex al importarse.
 
-WhatsApp sale por Graph API `v19.0`, templates `es_AR`:
+WhatsApp sale por Graph API `v19.0`, idioma por defecto `es_AR`. Un fallo de envío no revierte el turno ni el pedido.
 
-- Barbería: `WebhookNotificationSender` — `barbershop_appointment_v2` al negocio y `barbershop_confirmation_v2` al cliente. Solo el primer teléfono de `recipientPhones`.
-- Rotisería: `RotisserieOrderNotificationSender` — `rotisserie_new_order` a cada dueño y `rotisserie_order_received` al cliente. Sin credenciales, el pedido usa `ConsoleNotificationSender`. La Familia manda ocho variables en orden de lectura (la dirección es la cuarta) y las sanitiza igual que la nota. Yoni sigue con sus siete, en el orden de su plantilla.
+- Barbería: `WebhookNotificationSender` manda `barbershop_appointment_v2` al primer teléfono de `recipientPhones` y `barbershop_confirmation_v2` al cliente. `sendApprovedTemplate` envía las plantillas propias de [MG](tenants/mgbarber-design.md#whatsapp).
+- Rotisería: `RotisserieOrderNotificationSender` manda `rotisserie_new_order` a cada dueño y `rotisserie_order_received` al cliente. Nombre, nota y dirección se sanitizan. Sin credenciales usa `ConsoleNotificationSender`. El formato de cada plantilla está en el documento del tenant.
 
-Scripts de carga (no son parte del runtime): `scripts/migrate-to-tenant-integrations.ts`, `scripts/update-whatsapp-token.ts`, `scripts/provision-mgbarber-mercadopago.ts`, `scripts/provision-yoni247.ts`, `scripts/provision-lafamilia-whatsapp.ts`.
+Scripts: `migrate-to-tenant-integrations.ts`, `update-whatsapp-token.ts`, `provision-mgbarber-mercadopago.ts`, `provision-yoni247.ts`, `provision-lafamilia-whatsapp.ts`, `set-support-password.ts`, `update-lafamilia-catalog.ts`.
 
-## Qué hace cada vertical
+## Estilos
 
-**Barbería.** Un barbero implícito por tenant: el formulario envía `barberId = "{slug}-main-barber"`. No hay entidad barbero. Servicios (corte, barba, combo), precios y el texto de horario comercial están fijos en `PrismaBarbershopSiteProfileRepository`. Lo configurable en DB es nombre público, descripción, teléfono, maps, grilla semanal y slots express. La agenda pública es solo el día en curso, zona `America/Argentina/Buenos_Aires`, con 60 minutos de anticipación (30 en slots express). Sin teléfono en settings, el sitio responde 404.
+Tailwind 3.4 sin preflight, con reset acotado a `.mm-root` (plataforma), `.rs-root` (rotisería) y `.bs-root` (MG). Los sitios rediseñados traen su propio marco; admin y páginas legales siguen en `site-main`. Rufian, Yoni y los admins usan el CSS clásico de `globals.css` (`.agenda-*`, `.booking-*`, `.tenant-card`, `.button`), que no se puede borrar mientras alguno lo use.
 
-**Rotisería.** Categorías y productos por tenant, nombres normalizados únicos, visibilidad, orden y stock. `stockQuantity` null significa sin tope. El catálogo público oculta no disponibles y stock 0. `RotisserieTenantSettings` guarda el costo de envío y, para los tenants de `tenantUsesWeeklyMenu` (hoy solo `lafamilia`), un menú semanal JSON de lunes a domingo. Esa carta destaca el día actual en `America/Argentina/Buenos_Aires`. Yoni no muestra ni guarda ese menú. Pedido: retiro o delivery, efectivo o transferencia. Si no hay settings, el servicio usa 2.500 ARS (250.000 centavos) de envío. El estado al crear es `pending`.
+<a id="barberia"></a>
+## Barbería
 
-**Sitio rediseñado de rotisería** (`src/app/[tenantSlug]/rotisserie/site/`). Tailwind acotado a `.rs-root`, fuentes Cinzel (marca y títulos) e Inter. `siteProfiles.ts` declara por slug la marca, WhatsApp, Instagram, link al grupo (opcional), dirección, horarios y qué categoría es el menú del día. `openingHours.ts` calcula "abierto/cerrado ahora" en hora de Argentina, con franjas que cruzan la medianoche. `RotisserieOrderFlow` es el cliente: tarjeta de menú del día con la semana plegada, chips de categorías pegados arriba, "+" por producto, barra inferior con el total y hoja de checkout (retiro/delivery, efectivo/transferencia, nombre, WhatsApp, dirección, aclaraciones). Llama al mismo `POST /api/rotisserie/orders`. La confirmación (`OrderConfirmation`) muestra un código corto (últimos 6 del id) y vuelve a la carta. No pide un WhatsApp extra: el aviso al negocio y al cliente sale del alta del pedido. `Shell` deja pasar estas rutas sin el contenedor clásico; admin y páginas legales del mismo tenant siguen con `site-main`.
+Un barbero implícito por tenant: `barberId = "{slug}-main-barber"`. Servicios, duraciones, precios y textos fijos viven en `PrismaBarbershopSiteProfileRepository`. En la base se configuran nombre, descripción, teléfono, maps, grilla semanal y slots express. Sin teléfono, el sitio responde 404.
 
-## Excepciones a las capas
+Agenda en `America/Argentina/Buenos_Aires`, offset fijo `-03:00`. Anticipación de 60 minutos, 30 en express. Las dos altas rechazan cruces por duración, reutilizan o crean `BarbershopCustomer` por teléfono y tienen rate limit en memoria (10 pedidos / 60 s por IP).
 
-Estas piezas no siguen el camino controller → service → repository. Conviene no copiarlas al extender un módulo:
+`BarbershopTenantView` elige el sitio según `site/siteProfiles.ts`.
 
-- Mercado Pago habla con Prisma y con la API desde `src/app/api/barbershop/payments`.
-- El admin lee y escribe Prisma en los paneles y en las server actions.
-- `CreateOrderService` lee `rotisserieTenantSettings` con Prisma, no con un repositorio.
-- El perfil público de barbería lee settings con SQL crudo, no con el include de Prisma.
+### Alta clásica (Rufian)
+
+1. `GetBarbershopSiteProfileService` arma los slots de hoy y `AppointmentBookingForm` los muestra.
+2. `POST /api/barbershop/appointments` toma duración y precio del catálogo. Acepta efectivo o Mercado Pago y responde 410 a MG.
+3. `CreateBarbershopAppointmentController` → `CreateBarbershopAppointmentService`.
+4. Al guardar, el repositorio borra un `CANCELLED` del mismo inicio. El turno queda tomado y avisa por WhatsApp al crearse, también con Mercado Pago.
+
+### Alta de MG
+
+Reglas y pantallas en [mgbarber-design](tenants/mgbarber-design.md).
+
+- UI: `src/app/[tenantSlug]/barbershop/site/`. `useAppointmentBooking` guarda el estado; `PaymentReturnSite` y `AutoRefresh` resuelven el retorno de pago.
+- API: `GET /api/barbershop/mg/calendar`, `GET .../availability`, `POST .../bookings`, `GET .../booking-status`.
+- Reglas puras: `src/modules/barbershop/domain/booking/` (`depositRules.ts` con transiciones válidas, `bookingWhatsappNotice.ts`).
+- Servicio: `src/modules/barbershop/infra/deposits/`. `createBooking` calcula todo en el servidor y escribe en una transacción con `pg_advisory_xact_lock` por barbero. `mgCalendarFlag.ts` lee el interruptor, `scheduleExceptions.ts` resuelve el día y `depositWhatsappTemplates.ts` elige plantillas.
+- Admin: `DepositAdminSection.tsx` y `depositActions.ts`.
+
+Datos (migraciones desde `20261214170000_add_barbershop_deposits`):
+
+- `barbershop_appointments`: `totalInArs`, `depositRequired`, `depositAmountInArs`, `depositMethod`, `depositStatus`, `holdExpiresAt` (solo Mercado Pago), `mpPaymentId`, `rescheduledOnce`, `businessWhatsappSent` y `clientWhatsappSent` (null = todavía no correspondía). Los turnos clásicos quedan con `depositRequired=false` y `totalInArs` nulo.
+- `barbershop_tenant_settings`: `transferAlias`, `transferCbu` (se muestra como CVU), `transferHolder`, `bookingLimitDate`, `mpHoldMinutes`, `mgCalendarEnabled` (default `false`).
+- `barbershop_deposit_dates` y `barbershop_schedule_exceptions`, únicas por tenant y fecha.
+- `barbershop_appointment_events`: historial append-only, sin FK al turno.
+- `barbershop_payment_events`: único por proveedor, pago y estado.
+- `depositStatus`: `pending_payment`, `pending_transfer`, `pending_cash`, `confirmed`, `pending_reschedule`, `expired`, `cancelled`, `rescheduled`. `expired`, `cancelled`, `pending_reschedule` y `rescheduled` dejan el turno en `CANCELLED`.
+
+`expireStaleHolds` vence retenciones al consultar disponibilidad, reservar, reprogramar, ver el estado o abrir el panel. Si hay un pago aprobado registrado, confirma en vez de vencer. `/api/barbershop/maintenance/expire` (con `CRON_SECRET`) hace el mismo barrido y no está programado.
+
+### Índice y baja de turnos
+
+`barbershop_appointments_active_slot_key` es un único parcial (`WHERE status = 'SCHEDULED'`) creado en SQL en `20261214180000_partial_unique_appointment_slot`. No figura en el schema: revisar que un `migrate dev` no lo borre. Un choque se responde 409.
+
+Cancelar un turno sin seña desde el admin borra la fila (`deleteMany`). Los turnos con seña se cancelan desde su sección.
+
+### Mercado Pago
+
+- `GET /api/barbershop/payments/config`: public key.
+- `POST /api/barbershop/payments`: cobro con el token del Brick.
+- `POST /api/barbershop/payments/preference`: Checkout Pro.
+- `POST /api/barbershop/payments/webhook`: consulta el pago real a la API y actualiza `paymentStatus`.
+
+El turno se crea antes con `paymentStatus = pending`. Con `MERCADOPAGO_WEBHOOK_SECRET`, el webhook exige `x-signature` (HMAC SHA-256) para todos los tenants. Sin ella, prueba el payment id con el token de cada tenant.
+
+En MG, el servidor fija el monto y rechaza turnos vencidos o pagados. La idempotencia es estable por turno y token de tarjeta. `applyMercadoPagoPayment` deduplica, valida el monto y nunca degrada un turno pagado. Rufian usa `applyDayMercadoPagoStatus`.
+
+## Rotisería
+
+1. `/{slug}/rotisserie/carta` (o `/` en su dominio) renderiza `RotisserieTenantSite`. Con perfil en `rotisserie/site/siteProfiles.ts` (La Familia) usa el sitio rediseñado; si no, `LegacyRotisserieCatalog` + `OrderExperience` (Yoni).
+2. `POST /api/rotisserie/orders` resuelve el tenant desde `tenantSlug`.
+3. `CreateOrderService` valida teléfono AR, productos y stock, suma el envío, persiste en `pending` y notifica.
+
+Categorías y productos tienen nombre normalizado único, visibilidad, orden y stock. `stockQuantity` null es sin tope; con número, la carta exige `> 0` y el descuento corre en la transacción del pedido. La carta oculta los no disponibles. Pedido con retiro o delivery, efectivo o transferencia. Sin settings, el envío es 2.500 ARS. `tenantUsesWeeklyMenu` habilita el menú semanal JSON (La Familia) y destaca el día actual. Topes del admin: 30 categorías, 50 productos por categoría, 300 en total.
+
+Sitio rediseñado: `siteProfiles.ts` declara marca, contacto, horarios y categoría del menú del día; `openingHours.ts` calcula abierto/cerrado con franjas que cruzan medianoche; `RotisserieOrderFlow` maneja carrito y checkout; `OrderConfirmation` muestra los últimos 6 caracteres del id.
+
+## Herramientas
+
+- `npx tsc --noEmit` y `npm run lint` (`.eslintrc.json`, `next/core-web-vitals`).
+- `npm test`: reglas de seña, plantillas, envío de WhatsApp, validación del alta clásica y, sobre una base en memoria, cambio de estado del calendario y acceso al admin. Cada archivo se agrega a la lista de `package.json`.
+- `npm run test:integration`: requiere `TEST_DATABASE_URL` de una base descartable con migraciones. Cubre concurrencia, superposición, retenciones, confirmación manual y pagos.
+- `next/font/google` necesita red en el build.

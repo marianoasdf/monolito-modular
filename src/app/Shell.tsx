@@ -6,6 +6,7 @@ import { platformFont } from "./platform/fonts";
 import { PlatformFooter } from "./platform/PlatformFooter";
 import { PlatformHeader } from "./platform/PlatformHeader";
 import { CONTAINER } from "./platform/ui";
+import { hasBarbershopSiteProfile } from "./[tenantSlug]/barbershop/site/siteProfiles";
 import { hasRotisserieSiteProfile } from "./[tenantSlug]/rotisserie/site/siteProfiles";
 
 interface ShellProps {
@@ -26,6 +27,13 @@ export function Shell({ children, publicTenantSlug = null }: ShellProps): React.
   const siteSlug = publicTenantSlug ?? pathTenantSlug;
   const isLegalOrAdminPath = /\/(admin|privacy|terms)(\/|$)/.test(pathname);
   if (siteSlug && hasRotisserieSiteProfile(siteSlug) && !isLegalOrAdminPath) {
+    return <>{children}</>;
+  }
+
+  // Sitio rediseñado de barbería (MG Barber): también trae su propio marco. Admin, legales
+  // y retorno de pago siguen con el contenedor clásico.
+  const isBarbershopClassicPath = /\/(admin|privacy|terms)(\/|$)/.test(pathname);
+  if (siteSlug && hasBarbershopSiteProfile(siteSlug) && !isBarbershopClassicPath) {
     return <>{children}</>;
   }
 

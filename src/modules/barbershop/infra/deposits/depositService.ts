@@ -41,9 +41,8 @@ import {
 } from "./depositWhatsappTemplates";
 import {
   ARGENTINA_OFFSET,
-  DEFAULT_MIN_ADVANCE_MINUTES,
-  EXPRESS_MIN_ADVANCE_MINUTES,
   resolveExpressSlots,
+  resolveMinAdvanceMinutes,
   resolveWeeklySchedule,
 } from "../settings/barbershopTenantSettings";
 
@@ -67,6 +66,7 @@ export interface DepositConfig {
   publicPhone: string | null;
   weeklySchedule: Record<number, string[]>;
   expressSlots: string[];
+  skipMinAdvance: boolean;
 }
 
 export function barberIdForSlug(tenantSlug: string): string {
@@ -86,6 +86,7 @@ export async function loadDepositConfig(tenantId: string): Promise<DepositConfig
     publicPhone: settings?.phone?.trim() || null,
     weeklySchedule: resolveWeeklySchedule(settings?.weeklySchedule),
     expressSlots: resolveExpressSlots(settings?.expressSlots),
+    skipMinAdvance: settings?.skipMinAdvance === true,
   };
 }
 
@@ -125,12 +126,19 @@ export async function getCalendarInfo(tenantId: string, now: Date = new Date()):
   };
 }
 
-function isTooSoonToBook(startsAt: Date, timeLabel: string, now: Date, expressSlots: readonly string[]): boolean {
+function isTooSoonToBook(
+  startsAt: Date,
+  timeLabel: string,
+  now: Date,
+  expressSlots: readonly string[],
+  skipMinAdvance: boolean,
+): boolean {
+  const advance = resolveMinAdvanceMinutes(skipMinAdvance);
   const minAdvanceMinutes = minAdvanceMinutesForTime(
     timeLabel,
     expressSlots,
-    DEFAULT_MIN_ADVANCE_MINUTES,
-    EXPRESS_MIN_ADVANCE_MINUTES,
+    advance.defaultMinutes,
+    advance.expressMinutes,
   );
   return isClosedByMinAdvance(startsAt, now, minAdvanceMinutes);
 }
@@ -245,11 +253,12 @@ export async function getDayAvailability(input: {
   const slots = times.map((time): AvailabilitySlot => {
     const startsAt = new Date(`${input.dateKey}T${time}:00${ARGENTINA_OFFSET}`);
     const bookable = checkBookableDate(startsAt, now, bookingLimitDate);
+    const advance = resolveMinAdvanceMinutes(config.skipMinAdvance);
     const minAdvanceMinutes = minAdvanceMinutesForTime(
       time,
       config.expressSlots,
-      DEFAULT_MIN_ADVANCE_MINUTES,
-      EXPRESS_MIN_ADVANCE_MINUTES,
+      advance.defaultMinutes,
+      advance.expressMinutes,
     );
     const tooSoon = isClosedByMinAdvance(startsAt, now, minAdvanceMinutes);
     const taken = blocking.some((row) =>
@@ -328,7 +337,7 @@ export async function createBooking(input: CreateBookingInput): Promise<BookingR
   if (!(await resolveDayTimes(input.tenantId, dateKey, config.weeklySchedule)).includes(timeLabel)) {
     throw new DepositServiceError("Ese horario no está en la agenda", "not_in_schedule");
   }
-  if (isTooSoonToBook(input.startsAt, timeLabel, now, config.expressSlots)) {
+  if (isTooSoonToBook(input.startsAt, timeLabel, now, config.expressSlots, config.skipMinAdvance)) {
     throw new DepositServiceError("Ese horario ya no está disponible", "too_soon", 409);
   }
 
@@ -366,10 +375,11 @@ export async function createBooking(input: CreateBookingInput): Promise<BookingR
         throw new DepositServiceError("Ese horario ya no está disponible", "slot_taken", 409);
       }
 
-      let customer = await tx.barbershopCustomer.findFirst({ where: { tenantId: input.tenantId, phoneNumber: phone } });
-      if (customer && customer.fullName !== fullName) {
-        customer = await tx.barbershopCustomer.update({ where: { id: customer.id }, data: { fullName } });
-      }
+      // El mismo teléfono puede cubrir otro turno con otro nombre. Se reutiliza
+      // el cliente solo si coinciden teléfono y nombre, para no renombrar turnos viejos.
+      let customer = await tx.barbershopCustomer.findFirst({
+        where: { tenantId: input.tenantId, phoneNumber: phone, fullName },
+      });
       if (!customer) {
         customer = await tx.barbershopCustomer.create({
           data: { id: crypto.randomUUID(), tenantId: input.tenantId, fullName, phoneNumber: phone },

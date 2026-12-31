@@ -355,6 +355,8 @@ select {
   border: 1px solid transparent;
   transition: transform 180ms ease, background 180ms ease, border-color 180ms ease;
   font-weight: 700;
+  appearance: none;
+  -webkit-appearance: none;
 }
 
 .button {
@@ -384,6 +386,8 @@ select {
 .button-secondary {
   background: rgba(255, 255, 255, 0.9);
   border-color: var(--border);
+  color: var(--foreground);
+  -webkit-text-fill-color: var(--foreground);
 }
 
 .hero-stat-list,
@@ -620,7 +624,8 @@ select {
 .admin-appointment-card {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
+  flex-wrap: wrap;
   gap: 1rem;
   padding: 1rem;
   background: var(--surface-strong);
@@ -628,10 +633,45 @@ select {
   border-radius: 0.75rem;
 }
 
+.admin-appointment-card:has(.admin-appointment-side) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
+  align-items: start;
+}
+
+.admin-appointment-card .admin-form,
+.admin-appointment-card .admin-actions {
+  min-width: 0;
+}
+
 .admin-appointment-info {
   display: flex;
+  flex: 1 1 16rem;
   flex-direction: column;
   gap: 0.25rem;
+  min-width: 0;
+}
+
+.admin-appointment-side {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  width: 100%;
+}
+
+.admin-appointment-side .admin-form,
+.admin-appointment-side .admin-actions,
+.admin-appointment-side .button,
+.admin-appointment-side .button-secondary {
+  width: 100%;
+}
+
+.admin-appointment-side .button,
+.admin-appointment-side .button-secondary {
+  line-height: 1.25;
+  padding: 0.75rem 1rem;
+  text-align: center;
+  white-space: normal;
 }
 
 .admin-appointment-info span {
@@ -981,7 +1021,7 @@ select {
   border: 1px solid var(--border);
   border-radius: 1rem;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.24);
-  color: var(--text);
+  color: var(--foreground);
   max-width: 26rem;
   padding: 0;
   width: min(26rem, calc(100vw - 2rem));
@@ -1002,13 +1042,13 @@ select {
 }
 
 .admin-dialog-body .admin-dialog-text {
-  color: var(--text);
+  color: var(--foreground);
   font-size: 0.94rem;
   line-height: 1.5;
 }
 
 .admin-dialog-body .admin-dialog-text strong {
-  color: var(--text);
+  color: var(--foreground);
   font-weight: 700;
 }
 
@@ -1023,7 +1063,7 @@ select {
   background: transparent;
   border: 1px solid var(--border);
   border-radius: 0.65rem;
-  color: var(--text);
+  color: var(--foreground);
   cursor: pointer;
   font-size: 0.9rem;
   font-weight: 600;
@@ -1035,14 +1075,27 @@ select {
 }
 
 .admin-dialog-cancel--default {
-  border-color: var(--text);
+  border-color: var(--foreground);
   border-width: 2px;
   font-weight: 700;
 }
 
 .admin-dialog-cancel--default:focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--text) 25%, transparent);
+  outline: 3px solid color-mix(in srgb, var(--foreground) 25%, transparent);
   outline-offset: 2px;
+}
+
+.admin-dialog-ok {
+  appearance: none;
+  -webkit-appearance: none;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 0.65rem;
+  color: #f7faf4;
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 700;
+  padding: 0.5rem 0.95rem;
 }
 
 .admin-dialog-confirm {
@@ -1164,17 +1217,21 @@ select {
 .booking-field {
   display: grid;
   gap: 0.2rem;
+  min-width: 0;
 }
 
 .booking-field input,
 .booking-field select,
 .booking-field textarea {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   border: 1px solid rgba(24, 26, 23, 0.1);
   background: rgba(255, 255, 255, 0.94);
   border-radius: 18px;
   padding: 0.9rem 1rem;
   color: var(--foreground);
+  font-size: 16px;
   min-height: 3.5rem;
 }
 
@@ -1466,9 +1523,35 @@ select {
   }
 }
 
+@media (max-width: 860px) {
+  .admin-appointment-card:has(.admin-appointment-side) {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 640px) {
   .site-main {
     padding-top: 1.25rem;
+  }
+
+  .admin-appointment-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .admin-appointment-side {
+    width: 100%;
+  }
+
+  .admin-appointment-card .admin-form,
+  .admin-appointment-card .admin-actions,
+  .admin-appointment-card .button,
+  .admin-appointment-card .button-secondary {
+    width: 100%;
+  }
+
+  .tenant-card.admin-card {
+    padding: 1.15rem;
   }
 
   .booking-form {

@@ -6,6 +6,20 @@ export const ARGENTINA_TIME_ZONE = "America/Argentina/Buenos_Aires";
 export const DEFAULT_MIN_ADVANCE_MINUTES = 60;
 export const EXPRESS_MIN_ADVANCE_MINUTES = 30;
 
+export function resolveMinAdvanceMinutes(skipMinAdvance: boolean | null | undefined): {
+  defaultMinutes: number;
+  expressMinutes: number;
+} {
+  if (skipMinAdvance) {
+    return { defaultMinutes: 0, expressMinutes: 0 };
+  }
+
+  return {
+    defaultMinutes: DEFAULT_MIN_ADVANCE_MINUTES,
+    expressMinutes: EXPRESS_MIN_ADVANCE_MINUTES,
+  };
+}
+
 
 
 export const WEEKDAY_FIELDS = [

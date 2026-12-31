@@ -253,7 +253,7 @@ beforeEach(async () => {
     tenantId: TENANT.tenantId, publicName: "MG Barber", phone: "+5493454200683",
     weeklySchedule: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, TIMES])), expressSlots: ["13:00"],
     transferAlias: "alias.prueba", transferCbu: "0".repeat(22), transferHolder: "Titular",
-    bookingLimitDate: "2027-03-20", mpHoldMinutes: 30, mgCalendarEnabled: false,
+    bookingLimitDate: "2027-03-20", mpHoldMinutes: 30, mgCalendarEnabled: false, skipMinAdvance: false,
   });
   assert.equal(await runAction(actions.loginAdminAction, { password: "admin-local" }), "/admin");
 });
@@ -368,6 +368,44 @@ test("reprogramar una seña con el calendario apagado respeta los cruces con res
     service.rescheduleDeposit({ tenantId: TENANT.tenantId, appointmentId: deposit.appointmentId, startsAt: at("13:30"), actor: "admin" }),
     { code: "slot_taken" },
   );
+});
+
+test("el mismo teléfono con otro nombre no renombra el turno anterior", async () => {
+  const phone = "3454200999";
+  await service.createBooking({
+    ...TENANT,
+    customerFullName: "Guido",
+    customerPhoneNumber: phone,
+    serviceName: "corte",
+    startsAt: at("11:00"),
+    method: "cash",
+  });
+  await service.createBooking({
+    ...TENANT,
+    customerFullName: "Angel",
+    customerPhoneNumber: phone,
+    serviceName: "corte",
+    startsAt: at("14:00"),
+    method: "cash",
+  });
+  const names = tables.barbershopCustomer.map((row) => row.fullName).sort();
+  assert.deepEqual(names, ["Angel", "Guido"]);
+  const panelText = await renderPanel();
+  assert.ok(panelText.includes("Guido") && panelText.includes("Angel"));
+});
+
+test("sin anticipación se reserva hasta que empieza el horario", async () => {
+  mock.timers.setTime(at("10:20").getTime());
+  assert.equal(await slotStatus("11:00", "corte"), "closed");
+  assert.equal(await runAction(actions.setSkipMinAdvanceAction, { enabled: "true" }), "/admin?saved=1");
+  assert.equal(tables.barbershopTenantSettings[0].skipMinAdvance, true);
+  assert.equal(await slotStatus("11:00", "corte"), "available");
+  await book("Cliente Tarde", "11:00");
+  mock.timers.setTime(at("11:01").getTime());
+  assert.equal(await slotStatus("11:00", "corte"), "closed");
+  assert.equal(await slotStatus("10:30", "corte"), "closed");
+  assert.equal(await runAction(actions.setSkipMinAdvanceAction, { enabled: "false" }), "/admin?saved=1");
+  assert.equal(tables.barbershopTenantSettings[0].skipMinAdvance, false);
 });
 
 test("el alta clásica responde 410 a MG y rechaza la transferencia del resto", async () => {

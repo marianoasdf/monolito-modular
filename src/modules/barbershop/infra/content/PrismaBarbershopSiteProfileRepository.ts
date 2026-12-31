@@ -13,13 +13,11 @@ import {
   isClosedByMinAdvance,
   minAdvanceMinutesForTime,
 } from "../../domain/booking/depositRules";
-import { releaseExpiredDayMercadoPagoHolds } from "../deposits/dayMercadoPagoHold";
 import {
   ARGENTINA_OFFSET,
   ARGENTINA_TIME_ZONE,
-  DEFAULT_MIN_ADVANCE_MINUTES,
-  EXPRESS_MIN_ADVANCE_MINUTES,
   resolveExpressSlots,
+  resolveMinAdvanceMinutes,
   resolveWeeklySchedule,
 } from "../settings/barbershopTenantSettings";
 
@@ -92,8 +90,10 @@ function buildTodaySlots(params: {
   now: Date;
   configuredSlots: string[];
   expressBookingSlots: string[];
+  skipMinAdvance: boolean;
 }): BarbershopAgendaSlot[] {
-  const { blocking, expressBookingSlots, now, configuredSlots } = params;
+  const { blocking, expressBookingSlots, now, configuredSlots, skipMinAdvance } = params;
+  const advance = resolveMinAdvanceMinutes(skipMinAdvance);
   const { year, month, day } = getArgentinaDateParts(now);
   const shortestServiceMinutes = Math.min(...buildFeaturedServices().map((service) => service.durationInMinutes));
 
@@ -102,8 +102,8 @@ function buildTodaySlots(params: {
     const minAdvanceMinutes = minAdvanceMinutesForTime(
       time,
       expressBookingSlots,
-      DEFAULT_MIN_ADVANCE_MINUTES,
-      EXPRESS_MIN_ADVANCE_MINUTES,
+      advance.defaultMinutes,
+      advance.expressMinutes,
     );
     const isClosedByAdvanceWindow = isClosedByMinAdvance(slotDate, now, minAdvanceMinutes);
 
@@ -125,6 +125,7 @@ interface BarbershopTenantSettingsRecord {
   transferHolder: string | null;
   weeklySchedule: Prisma.JsonValue | null;
   expressSlots: Prisma.JsonValue | null;
+  skipMinAdvance: boolean | null;
   publicName: string | null;
   description: string | null;
   mapsUrl: string | null;
@@ -137,15 +138,6 @@ export class PrismaBarbershopSiteProfileRepository
 
   async findByTenantSlug(tenantSlug: string): Promise<BarbershopSiteProfile | null> {
     const now = new Date();
-    const { year, month, day } = getArgentinaDateParts(now);
-    const dayStart = buildArgentinaDate(year, month, day, "00:00");
-    const nextDayStart = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
-    const tenantRef = await this.prismaClient.tenant.findUnique({
-      where: { slug: tenantSlug },
-      select: { id: true },
-    });
-    if (tenantRef) await releaseExpiredDayMercadoPagoHolds(tenantRef.id, now);
-
     const tenant = await this.prismaClient.tenant.findUnique({
       where: { slug: tenantSlug },
     });
@@ -162,6 +154,7 @@ export class PrismaBarbershopSiteProfileRepository
         "transferHolder" AS "transferHolder",
         "weeklySchedule" AS "weeklySchedule",
         "expressSlots" AS "expressSlots",
+        "skipMinAdvance" AS "skipMinAdvance",
         "publicName" AS "publicName",
         description,
         "mapsUrl" AS "mapsUrl"
@@ -175,33 +168,14 @@ export class PrismaBarbershopSiteProfileRepository
     if (!phone) {
       return null;
     }
-    const weeklySchedule = resolveWeeklySchedule(settings?.weeklySchedule);
-    const expressBookingSlots = resolveExpressSlots(settings?.expressSlots);
-    const todayKey = argentinaDateKey(now);
-    const weekday = new Date(`${todayKey}T12:00:00${ARGENTINA_OFFSET}`).getUTCDay();
-    // Grilla del sitio clásico. MG pide sus horarios, con excepciones, a /api/barbershop/mg/availability.
-    const configuredSlots = weeklySchedule[weekday] ?? [];
-    const blockingRows = await this.prismaClient.barbershopAppointment.findMany({
-      where: {
-        tenantId: tenant.id,
-        barberId: `${tenant.slug}-main-barber`,
-        status: "SCHEDULED",
-        startsAt: { gte: new Date(dayStart.getTime() - 240 * 60_000), lt: nextDayStart },
-      },
-      select: { startsAt: true, durationInMinutes: true, depositStatus: true, holdExpiresAt: true },
-    });
-    const blockingAppointments = blockingRows
-      .filter((row) => blocksSlot(row.depositStatus as DepositStatus | null, row.holdExpiresAt, now))
-      .map((row) => ({ startsAt: row.startsAt.toISOString(), durationInMinutes: row.durationInMinutes }));
     const publicName = settings?.publicName?.trim() || tenant.name;
     const description = settings?.description?.trim() || "";
     const mapsUrl = settings?.mapsUrl?.trim() || null;
-    const todaySlots = buildTodaySlots({
-      blocking: blockingAppointments,
-      expressBookingSlots,
-      now,
-      configuredSlots,
-    });
+    // MG pide sus horarios, con excepciones, a /api/barbershop/mg/availability.
+    const classicGrid =
+      tenant.slug === "mgbarber"
+        ? { todaySlots: [], blockingAppointments: [] }
+        : await this.loadClassicGrid(tenant.id, tenant.slug, settings, now);
 
     return {
       tenantId: tenant.id,
@@ -221,9 +195,51 @@ export class PrismaBarbershopSiteProfileRepository
           : null,
       businessHours: "Lun a Sáb · 10:00 a 20:00",
       todayLabel: buildTodayLabel(now),
-      todaySlots,
-      blockingAppointments,
+      todaySlots: classicGrid.todaySlots,
+      blockingAppointments: classicGrid.blockingAppointments,
       featuredServices: buildFeaturedServices(),
+    };
+  }
+
+  private async loadClassicGrid(
+    tenantId: string,
+    tenantSlug: string,
+    settings: BarbershopTenantSettingsRecord | null,
+    now: Date,
+  ): Promise<{
+    todaySlots: BarbershopAgendaSlot[];
+    blockingAppointments: Array<{ startsAt: string; durationInMinutes: number }>;
+  }> {
+    const { year, month, day } = getArgentinaDateParts(now);
+    const dayStart = buildArgentinaDate(year, month, day, "00:00");
+    const nextDayStart = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+    const weeklySchedule = resolveWeeklySchedule(settings?.weeklySchedule);
+    const expressBookingSlots = resolveExpressSlots(settings?.expressSlots);
+    const todayKey = argentinaDateKey(now);
+    const weekday = new Date(`${todayKey}T12:00:00${ARGENTINA_OFFSET}`).getUTCDay();
+    const configuredSlots = weeklySchedule[weekday] ?? [];
+    const blockingRows = await this.prismaClient.barbershopAppointment.findMany({
+      where: {
+        tenantId,
+        barberId: `${tenantSlug}-main-barber`,
+        status: "SCHEDULED",
+        startsAt: { gte: new Date(dayStart.getTime() - 240 * 60_000), lt: nextDayStart },
+      },
+      select: { startsAt: true, durationInMinutes: true, depositStatus: true, holdExpiresAt: true },
+    });
+    const blockingAppointments = blockingRows
+      .filter((row) => blocksSlot(row.depositStatus as DepositStatus | null, row.holdExpiresAt, now))
+      .map((row) => ({ startsAt: row.startsAt.toISOString(), durationInMinutes: row.durationInMinutes }));
+
+    return {
+      blockingAppointments,
+      todaySlots: buildTodaySlots({
+        blocking: blockingAppointments,
+        expressBookingSlots,
+        now,
+        configuredSlots,
+        skipMinAdvance: settings?.skipMinAdvance === true,
+      }),
     };
   }
 }

@@ -106,15 +106,15 @@ Tailwind 3.4 sin preflight, con reset acotado a `.mm-root` (plataforma), `.rs-ro
 <a id="barberia"></a>
 ## Barbería
 
-Un barbero implícito por tenant: `barberId = "{slug}-main-barber"`. Servicios, duraciones, precios y textos fijos viven en `PrismaBarbershopSiteProfileRepository`. En la base se configuran nombre, descripción, teléfono, maps, grilla semanal y slots express. Sin teléfono, el sitio responde 404.
+Un barbero implícito por tenant: `barberId = "{slug}-main-barber"`. Servicios, duraciones, precios y textos fijos viven en `PrismaBarbershopSiteProfileRepository`. En la base se configuran nombre, descripción, teléfono, maps, grilla semanal, slots express y si se pide anticipación. Sin teléfono, el sitio responde 404.
 
-Agenda en `America/Argentina/Buenos_Aires`, offset fijo `-03:00`. Anticipación de 60 minutos, 30 en express. Las dos altas rechazan cruces por duración, reutilizan o crean `BarbershopCustomer` por teléfono y tienen rate limit en memoria (10 pedidos / 60 s por IP).
+Agenda en `America/Argentina/Buenos_Aires`, offset fijo `-03:00`. Anticipación de 60 minutos, 30 en express, salvo que el admin active **Sin anticipación**: ahí se reserva hasta que empiece el horario. Las dos altas rechazan cruces por duración, reutilizan o crean `BarbershopCustomer` por teléfono y nombre, y tienen rate limit en memoria (10 pedidos / 60 s por IP). Un nombre distinto con el mismo teléfono crea otro cliente: no se renombran los turnos anteriores.
 
 `BarbershopTenantView` elige el sitio según `site/siteProfiles.ts`.
 
 ### Alta clásica (Rufian)
 
-1. `GetBarbershopSiteProfileService` arma los slots de hoy y `AppointmentBookingForm` los muestra.
+1. `GetBarbershopSiteProfileService` arma los slots de hoy y `AppointmentBookingForm` los muestra. El perfil de MG no arma esa grilla: el sitio nuevo pide horarios a `/api/barbershop/mg/availability`.
 2. `POST /api/barbershop/appointments` toma duración y precio del catálogo. Acepta efectivo o Mercado Pago y responde 410 a MG.
 3. `CreateBarbershopAppointmentController` → `CreateBarbershopAppointmentService`.
 4. Al guardar, el repositorio borra un `CANCELLED` del mismo inicio. El turno queda tomado y avisa por WhatsApp al crearse, también con Mercado Pago.
@@ -138,7 +138,7 @@ Datos (migraciones desde `20261214170000_add_barbershop_deposits`):
 - `barbershop_payment_events`: único por proveedor, pago y estado.
 - `depositStatus`: `pending_payment`, `pending_transfer`, `pending_cash`, `confirmed`, `pending_reschedule`, `expired`, `cancelled`, `rescheduled`. `expired`, `cancelled`, `pending_reschedule` y `rescheduled` dejan el turno en `CANCELLED`.
 
-`expireStaleHolds` vence retenciones al consultar disponibilidad, reservar, reprogramar, ver el estado o abrir el panel. Si hay un pago aprobado registrado, confirma en vez de vencer. `/api/barbershop/maintenance/expire` (con `CRON_SECRET`) hace el mismo barrido y no está programado.
+`expireStaleHolds` vence retenciones al consultar disponibilidad, reservar, reprogramar, ver el estado o abrir el panel. Si hay un pago aprobado registrado, confirma en vez de vencer. Armar el perfil público no vence retenciones. `/api/barbershop/maintenance/expire` (con `CRON_SECRET`) hace el mismo barrido y no está programado.
 
 ### Índice y baja de turnos
 

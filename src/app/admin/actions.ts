@@ -279,6 +279,40 @@ export async function saveAdminSettingsAction(formData: FormData): Promise<void>
   redirect(`${basePath}?saved=1`);
 }
 
+export async function setSkipMinAdvanceAction(formData: FormData): Promise<void> {
+  const basePath = resolveBasePath(formData);
+  const tenantSlug = resolveTenantSlug(formData);
+  const authenticated = await isAdminAuthenticated(tenantSlug);
+
+  if (!authenticated) {
+    redirect(`${basePath}?error=auth`);
+  }
+
+  const tenant = await prisma.tenant.findUnique({
+    where: { slug: tenantSlug },
+    select: { id: true },
+  });
+
+  if (!tenant) {
+    redirect(`${basePath}?error=tenant`);
+  }
+
+  const skipMinAdvance = `${formData.get("enabled") || ""}` === "true";
+  const updated = await prisma.barbershopTenantSettings.updateMany({
+    where: { tenantId: tenant.id },
+    data: { skipMinAdvance },
+  });
+
+  if (updated.count === 0) {
+    redirect(`${basePath}?error=tenant`);
+  }
+
+  revalidatePath("/");
+  revalidatePath(`/${tenantSlug}/barbershop`);
+  revalidatePath(basePath);
+  redirect(`${basePath}?saved=1`);
+}
+
 export async function saveRotisserieAdminAction(formData: FormData): Promise<void> {
   const { basePath, tenantSlug, tenantId } = await resolveAuthenticatedTenant(formData);
 

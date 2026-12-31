@@ -43,17 +43,40 @@ function goToPayment(event: React.MouseEvent<HTMLButtonElement>): void {
   document.getElementById("mg-payment-brick")?.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
+function missingTargetId(missing: string): string | null {
+  if (missing === "Elegí qué te hacés") return "mg-step-service";
+  if (missing === "Elegí un horario") return "mg-step-slots";
+  if (missing === "Completá tu nombre") return "mg-customer-name";
+  if (missing === "Completá tu celular") return "mg-customer-phone";
+  if (missing === "Elegí cómo pagás") return "mg-step-pay";
+  return null;
+}
+
+function goToMissing(missing: string): void {
+  const id = missingTargetId(missing);
+  if (!id) return;
+  const target = document.getElementById(id);
+  target?.scrollIntoView({ behavior: "smooth", block: "center" });
+  if (target instanceof HTMLInputElement) target.focus({ preventScroll: true });
+}
+
 function SubmitButton(props: BookingSummaryProps): React.JSX.Element {
-  const inactive = !props.paymentCue && (Boolean(props.missing) || props.isSubmitting || props.blocked);
+  const needsStep = Boolean(props.missing) && !props.paymentCue;
+  const inactive = !props.paymentCue && (props.isSubmitting || props.blocked);
 
   return (
     <button
-      type={props.paymentCue ? "button" : "submit"}
-      form={props.paymentCue ? undefined : BOOKING_FORM_ID}
+      type={props.paymentCue || needsStep ? "button" : "submit"}
+      form={props.paymentCue || needsStep ? undefined : BOOKING_FORM_ID}
       aria-disabled={inactive}
       onClick={(event) => {
         if (props.paymentCue) {
           goToPayment(event);
+          return;
+        }
+        if (needsStep) {
+          event.preventDefault();
+          goToMissing(props.missing);
           return;
         }
         if (inactive) event.preventDefault();
@@ -67,8 +90,8 @@ function SubmitButton(props: BookingSummaryProps): React.JSX.Element {
   );
 }
 
-/** Tarjeta flotante abajo, en celular y tablet. Aparece al elegir servicio y se oculta al escribir. */
-export function SummaryBar(props: BookingSummaryProps): React.JSX.Element | null {
+/** Tarjeta flotante abajo, en celular y tablet. Guía el próximo paso desde el inicio. */
+export function SummaryBar(props: BookingSummaryProps): React.JSX.Element {
   const { service, slotLabel, profile } = props;
   const label = service ? (profile.services[service.name]?.label ?? service.name) : "";
 
@@ -78,8 +101,7 @@ export function SummaryBar(props: BookingSummaryProps): React.JSX.Element | null
 
     const media = window.matchMedia("(max-width: 1023px)");
     const syncSpace = (): void => {
-      root.style.paddingBottom =
-        media.matches && service ? "calc(8.5rem + env(safe-area-inset-bottom))" : "";
+      root.style.paddingBottom = media.matches ? "calc(8.5rem + env(safe-area-inset-bottom))" : "";
     };
 
     syncSpace();
@@ -88,9 +110,7 @@ export function SummaryBar(props: BookingSummaryProps): React.JSX.Element | null
       media.removeEventListener("change", syncSpace);
       root.style.paddingBottom = "";
     };
-  }, [service]);
-
-  if (!service) return null;
+  }, []);
 
   return (
     <div
@@ -107,10 +127,14 @@ export function SummaryBar(props: BookingSummaryProps): React.JSX.Element | null
             <div className="truncate text-sm text-[#cfd2d7]">
               {props.paymentCue
                 ? `Continuá el pago${props.paymentCue.untilLabel ? ` hasta ${props.paymentCue.untilLabel}` : ""}`
-                : `${label}${slotLabel ? ` · ${props.dateText} ${slotLabel}` : ""}`}
+                : service
+                  ? `${label}${slotLabel ? ` · ${props.dateText} ${slotLabel}` : ""}`
+                  : slotLabel
+                    ? `${props.dateText} ${slotLabel}`
+                    : "Elegí qué te hacés"}
             </div>
             <div className="flex items-center gap-3">
-              {!props.paymentCue ? (
+              {service && !props.paymentCue ? (
                 <div className="flex min-w-0 flex-col gap-0.5 text-sm" aria-live="polite">
                   <span className="whitespace-nowrap">
                     <LevelMeter durationInMinutes={service.durationInMinutes} onDark />{" "}

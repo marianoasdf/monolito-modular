@@ -58,30 +58,23 @@ export class CreateBarbershopAppointmentService
       throw new DomainError("customerPhoneNumber is invalid");
     }
 
-    const existingCustomer = await this.customerRepository.findByPhoneNumber({
+    const fullName = command.customerFullName.trim();
+    const existingCustomer = await this.customerRepository.findByPhoneAndName({
       tenantId: command.tenantId,
       phoneNumber: normalizedPhoneNumber,
+      fullName,
     });
 
+    // El mismo teléfono puede reservar con otro nombre. No se pisa el cliente anterior:
+    // el panel muestra el nombre del cliente de cada turno.
     if (existingCustomer) {
-      // Si se pasó un nombre diferente, actualizar el cliente (para autoreservas)
-      if (command.customerFullName && existingCustomer.toPrimitives().fullName !== command.customerFullName) {
-        const updatedCustomer = BarbershopCustomer.create({
-          id: existingCustomer.toPrimitives().id,
-          tenantId: command.tenantId,
-          fullName: command.customerFullName,
-          phoneNumber: normalizedPhoneNumber,
-        });
-        await this.customerRepository.save(updatedCustomer);
-        return updatedCustomer;
-      }
       return existingCustomer;
     }
 
     const customer = BarbershopCustomer.create({
       id: crypto.randomUUID(),
       tenantId: command.tenantId,
-      fullName: command.customerFullName,
+      fullName,
       phoneNumber: normalizedPhoneNumber,
     });
 

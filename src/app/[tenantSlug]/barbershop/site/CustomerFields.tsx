@@ -18,6 +18,7 @@ export function CustomerFields({ name, phone, onNameChange, onPhoneChange }: Cus
           <span className="mb-1.5 block">Nombre</span>
           <input
             className={`${FIELD_CLASS} font-normal`}
+            id="mg-customer-name"
             name="customerFullName"
             type="text"
             maxLength={120}
@@ -32,6 +33,7 @@ export function CustomerFields({ name, phone, onNameChange, onPhoneChange }: Cus
           <span className="mb-1.5 block">Celular</span>
           <input
             className={`${FIELD_CLASS} font-normal`}
+            id="mg-customer-phone"
             name="customerPhoneNumber"
             type="tel"
             inputMode="tel"

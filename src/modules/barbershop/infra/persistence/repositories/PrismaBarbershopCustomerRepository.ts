@@ -48,6 +48,23 @@ export class PrismaBarbershopCustomerRepository implements BarbershopCustomerRep
     return customer ? toDomain(customer) : null;
   }
 
+  async findByPhoneAndName(input: {
+    tenantId: string;
+    phoneNumber: string;
+    fullName: string;
+  }): Promise<BarbershopCustomer | null> {
+    const customer = await this.prismaClient.barbershopCustomer.findFirst({
+      where: {
+        tenantId: input.tenantId,
+        phoneNumber: input.phoneNumber,
+        fullName: input.fullName,
+      },
+      orderBy: { createdAt: "asc" },
+    });
+
+    return customer ? toDomain(customer) : null;
+  }
+
   async save(customer: BarbershopCustomer): Promise<void> {
     const props = customer.toPrimitives();
 

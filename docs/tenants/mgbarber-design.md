@@ -17,7 +17,7 @@ Reglas de negocio y pantallas del sitio de turnos y del panel de MG Barber (slug
 - Prender o apagar el calendario no cancela ni modifica turnos existentes. Siguen en el panel y ocupando su horario.
 - La agenda sale de la grilla semanal. Un día sin horarios está cerrado.
 - Una excepción por fecha reemplaza solo ese día, con horarios propios o vacío para cerrarlo. Al quitarla vuelve la grilla semanal. Cambiar o cerrar una fecha no cancela turnos tomados. Con el calendario apagado también vale la excepción de hoy.
-- Un horario pide 60 minutos de anticipación, o 30 si es express. La grilla tacha los que no llegan y el servidor los rechaza.
+- Un horario pide 60 minutos de anticipación, o 30 si es express. La grilla tacha los que no llegan y el servidor los rechaza. El admin puede activar **Sin anticipación**: el cliente reserva hasta que empiece el horario. Un horario que ya empezó sigue cerrado. Al volver a pedir anticipación rigen otra vez los 60 y 30 minutos.
 - Un horario se tacha y se rechaza si se cruza con la duración de otro turno. Si uno termina justo cuando el otro empieza, entran los dos.
 
 ### Medios de pago
@@ -78,10 +78,11 @@ Reglas de negocio y pantallas del sitio de turnos y del panel de MG Barber (slug
 
 Orden: encabezado (ventana, marca, descripción, Cómo llegar / WhatsApp / Instagram) → ¿Qué te hacés? → ¿Qué día y a qué hora? (apagado: ¿A qué hora hoy?) → Tus datos → ¿Cómo pagás? con nota plegada. "Cómo llegar" abre el pin de Google Maps; la dirección escrita no se muestra.
 
-- **Celular:** scroll normal. Al elegir un servicio aparece una tarjeta negra flotante con servicio, duración, total o seña y botón. Se oculta al escribir y deja espacio abajo para no tapar el final.
+- **Celular:** scroll normal. La tarjeta negra flotante está desde el inicio y dice el próximo paso. Al elegir un servicio suma duración, total o seña. Deja espacio abajo para no tapar el final. Si se toca el botón y falta un dato, baja hasta ese paso.
 - **Tablet (640–1023):** columna de 640 px, datos y pago en 2 columnas, misma tarjeta flotante.
 - **Computadora (≥1024):** dos columnas en 1040 px, servicios en 3 columnas y tarjeta fija "Tu turno". Sin servicio dice "Elegí qué te hacés".
 - El resumen muestra siempre servicio, duración y precio; con seña, total, seña (50%) y resto. El botón dice qué falta, `Reservar` o `Pedir turno con seña`, sin repetir el precio.
+- Se puede elegir un horario antes que el servicio. El botón sigue pidiendo el servicio. Al elegirlo, el horario se conserva si sigue libre con esa duración; si no entra, se borra y pide otro.
 
 **Servicios.** Ninguno viene elegido. Las etiquetas son de presentación; al servidor va el código y él fija duración y precio. Un servicio sin etiqueta muestra su nombre.
 
@@ -97,7 +98,7 @@ Orden: encabezado (ventana, marca, descripción, Cómo llegar / WhatsApp / Insta
 
 - Si falla la carga del calendario o de los horarios, avisa y ofrece Reintentar.
 - Mientras carga no se ven ni se eligen horarios anteriores. Cambiar de día borra la selección.
-- Volver a tocar el mismo servicio no cambia nada. Cambiar de servicio conserva el horario si sigue libre.
+- Volver a tocar el mismo servicio no cambia nada. Cambiar de servicio, o elegirlo después del horario, conserva el horario si sigue libre.
 - Sin horarios, ofrece escribir por WhatsApp.
 
 **Pago.** Ningún medio viene elegido. Con seña el paso se llama "¿Cómo pagás la seña?", muestra la política y los subtítulos hablan de la seña. Sin datos de transferencia y sin seña, el efectivo dice "Efectivo o transferencia".
@@ -119,15 +120,15 @@ Orden: encabezado (ventana, marca, descripción, Cómo llegar / WhatsApp / Insta
 
 Debajo de Reservas activas, solo para `mgbarber`:
 
-- **Pagos de Mercado Pago:** pagos tardíos sin seña con horario tomado, con importe y operación. "Ya reintegré" pide confirmación, deja registro y pasa la ficha al historial, sin tocar turno, horario ni plata.
+- **Pagos de Mercado Pago:** pagos tardíos sin seña con horario tomado, con importe y operación. "Ya reintegré" abre el diálogo del panel; si confirma, deja registro y pasa la ficha al historial, sin tocar turno, horario ni plata.
 - **Interruptor** del calendario.
 - **Pendientes:** todas las señas pendientes, con medio, importe y teléfono, aunque el horario haya pasado. Confirmar (salvo Mercado Pago) o cancelar. Suma los pagos tardíos con seña, con el mismo "Ya reintegré". Si falla el WhatsApp de confirmación, el panel avisa.
-- **Confirmadas:** todas, con teléfono. Reprogramar, liberar el horario y esperar reprogramación, o cancelar y registrar reintegro.
+- **Confirmadas:** todas, con teléfono. Reprogramar, liberar el horario y esperar reprogramación, o cancelar y registrar reintegro. Reprogramar ofrece solo los días abiertos del calendario público y, de ese día, los horarios de la agenda que siguen libres. Cancelar, liberar y reprogramar abren el diálogo del panel, con Cancelar primero.
 - **Reprogramación pendiente:** reprogramar o cancelar y perder la seña.
 - **Horario ya pasado:** todas. "Se atendió" cierra el turno como `COMPLETED` con la seña cobrada. También reprogramar, registrar reintegro o cancelar y perder la seña.
 - **Vencidas o canceladas:** historial, incluidos los turnos atendidos. Los eventos se ven acá y en cada ficha.
 - Los dos historiales arrancan cerrados, se expanden con un botón y muestran las últimas 9. El filtro de año y mes, por fecha del turno, ofrece solo períodos con fichas y lista todo ese mes.
-- **Configuración:** excepciones de agenda, fechas con seña, alias, CVU, titular, último día para reservar y minutos de retención.
+- **Configuración:** excepciones de agenda, fechas con seña, alias, CVU, titular, último día para reservar, minutos de retención y el botón **Sin anticipación**.
 - Un turno con seña nunca se borra.
 
 ## Estilo

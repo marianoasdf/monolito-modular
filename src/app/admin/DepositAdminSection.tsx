@@ -1,10 +1,11 @@
 import { prisma } from "../../core/shared/infra/prisma/prismaClient";
 import { argentinaDateKey, depositAdminChoices } from "../../modules/barbershop/domain/booking/depositRules";
-import { expireStaleHolds } from "../../modules/barbershop/infra/deposits/depositService";
+import { expireStaleHolds, getCalendarInfo } from "../../modules/barbershop/infra/deposits/depositService";
 import { readMgCalendarEnabled } from "../../modules/barbershop/infra/deposits/mgCalendarFlag";
 import { ClosedDepositFilter } from "./ClosedDepositFilter";
-import { ConfirmRefundButton } from "./ConfirmRefundButton";
+import { ConfirmSubmitButton } from "./ConfirmSubmitButton";
 import { HistoryDisclosure } from "./HistoryDisclosure";
+import { RescheduleSlotFields } from "./RescheduleSlotFields";
 import {
   addDepositDateAction,
   cancelDepositAppointmentAction,
@@ -229,6 +230,7 @@ export async function DepositAdminSection({
   });
 
   const calendarEnabled = await readMgCalendarEnabled(tenantId);
+  const calendar = await getCalendarInfo(tenantId, now);
   const upcoming = confirmed.filter((item) => item.startsAt >= now);
   const missed = confirmed.filter((item) => item.startsAt < now);
   const pendingCount = pending.length + lateDepositRefunds.length;
@@ -266,7 +268,11 @@ export async function DepositAdminSection({
               </div>
               <form action={markLateMercadoPagoRefundedAction} className="admin-actions">
                 {hidden(item.id)}
-                <ConfirmRefundButton />
+                <ConfirmSubmitButton
+                  className="button"
+                  label="Ya reintegré"
+                  message="¿Confirmás que ya reintegraste este pago?"
+                />
               </form>
             </div>
           ))}
@@ -344,7 +350,11 @@ export async function DepositAdminSection({
             </div>
             <form action={markLateMercadoPagoRefundedAction} className="admin-actions">
               {hidden(item.id)}
-              <ConfirmRefundButton />
+              <ConfirmSubmitButton
+                className="button"
+                label="Ya reintegré"
+                message="¿Confirmás que ya reintegraste este pago?"
+              />
             </form>
           </div>
         ))}
@@ -379,7 +389,7 @@ export async function DepositAdminSection({
               <form action={cancelDepositAppointmentAction}>
                 {hidden(item.id)}
                 <input name="outcome" type="hidden" value="other" />
-                <button className="button admin-cancel-btn" type="submit">Cancelar</button>
+                <ConfirmSubmitButton className="button admin-cancel-btn" label="Cancelar" message="¿Cancelás esta seña pendiente?" />
               </form>
             </div>
           </div>
@@ -408,40 +418,49 @@ export async function DepositAdminSection({
                   <span key={event.id}>{when(event.createdAt)} · {event.actor}: {event.detail ?? event.toStatus}</span>
                 ))}
             </div>
-            {choices.canRescheduleKeepingDeposit || item.rescheduledOnce ? (
-              <form action={rescheduleDepositAppointmentAction} className="admin-form">
+            <div className="admin-appointment-side">
+              {choices.canRescheduleKeepingDeposit || item.rescheduledOnce ? (
+                <form action={rescheduleDepositAppointmentAction} className="admin-form">
+                  {hidden(item.id)}
+                  <input name="mode" type="hidden" value="move" />
+                  {item.rescheduledOnce ? <input name="special" type="hidden" value="1" /> : null}
+                  <p>
+                    {item.rescheduledOnce
+                      ? "Caso especial: el admin puede reprogramar de nuevo. Las reglas para el cliente siguen iguales."
+                      : "Reprogramar conserva esta seña en el mismo turno y libera el horario anterior. Se puede hacer una sola vez."}
+                  </p>
+                  <RescheduleSlotFields
+                    openDates={calendar.openDates}
+                    tenantSlug={tenantSlug}
+                    serviceName={item.serviceCode}
+                  />
+                  <ConfirmSubmitButton
+                    className="button"
+                    label={item.rescheduledOnce ? "Reprogramar (caso especial)" : "Reprogramar conservando la seña"}
+                    message="¿Reprogramás este turno a la fecha y el horario elegidos?"
+                  />
+                </form>
+              ) : null}
+              {choices.canHoldForReschedule ? (
+                <form action={holdDepositForRescheduleAction} className="admin-actions">
+                  {hidden(item.id)}
+                  <ConfirmSubmitButton
+                    className="button-secondary"
+                    label="Liberar horario y esperar reprogramación"
+                    message="¿Liberás el horario y dejás la seña esperando reprogramación?"
+                  />
+                </form>
+              ) : null}
+              <form action={cancelDepositAppointmentAction} className="admin-actions">
                 {hidden(item.id)}
-                <input name="mode" type="hidden" value="move" />
-                {item.rescheduledOnce ? <input name="special" type="hidden" value="1" /> : null}
-                <p>
-                  {item.rescheduledOnce
-                    ? "Caso especial: el admin puede reprogramar de nuevo. Las reglas para el cliente siguen iguales."
-                    : "Reprogramar conserva esta seña en el mismo turno y libera el horario anterior. Se puede hacer una sola vez."}
-                </p>
-                <label className="booking-field">
-                  <span>Nueva fecha</span>
-                  <input name="date" required type="date" />
-                </label>
-                <label className="booking-field">
-                  <span>Nuevo horario de la agenda</span>
-                  <input name="time" required type="time" />
-                </label>
-                <button className="button" type="submit">
-                  {item.rescheduledOnce ? "Reprogramar (caso especial)" : "Reprogramar conservando la seña"}
-                </button>
+                <input name="outcome" type="hidden" value="refund" />
+                <ConfirmSubmitButton
+                  className="button-secondary"
+                  label="Cancelar y registrar reintegro"
+                  message="¿Cancelás este turno y registrás el reintegro de la seña?"
+                />
               </form>
-            ) : null}
-            {choices.canHoldForReschedule ? (
-              <form action={holdDepositForRescheduleAction} className="admin-actions">
-                {hidden(item.id)}
-                <button className="button-secondary" type="submit">Liberar horario y esperar reprogramación</button>
-              </form>
-            ) : null}
-            <form action={cancelDepositAppointmentAction} className="admin-actions">
-              {hidden(item.id)}
-              <input name="outcome" type="hidden" value="refund" />
-              <button className="button-secondary" type="submit">Cancelar y registrar reintegro</button>
-            </form>
+            </div>
           </div>
           );
         })}
@@ -469,34 +488,39 @@ export async function DepositAdminSection({
                     <span key={event.id}>{when(event.createdAt)} · {event.actor}: {event.detail ?? event.toStatus}</span>
                   ))}
               </div>
-              {canReschedule || item.rescheduledOnce || !choices.rescheduleWindowOpen ? (
-                <form action={rescheduleDepositAppointmentAction} className="admin-form">
+              <div className="admin-appointment-side">
+                {canReschedule || item.rescheduledOnce || !choices.rescheduleWindowOpen ? (
+                  <form action={rescheduleDepositAppointmentAction} className="admin-form">
+                    {hidden(item.id)}
+                    <input name="mode" type="hidden" value="pending" />
+                    {!canReschedule ? <input name="special" type="hidden" value="1" /> : null}
+                    <p>
+                      {canReschedule
+                        ? "Cuando el cliente elija día y hora, la seña pasa a ese turno y el horario nuevo queda tomado."
+                        : "Caso especial: el admin puede reprogramar igual. Las reglas para el cliente siguen iguales."}
+                    </p>
+                    <RescheduleSlotFields
+                      openDates={calendar.openDates}
+                      tenantSlug={tenantSlug}
+                      serviceName={item.serviceCode}
+                    />
+                    <ConfirmSubmitButton
+                      className="button"
+                      label={canReschedule ? "Reprogramar conservando la seña" : "Reprogramar (caso especial)"}
+                      message="¿Reprogramás este turno a la fecha y el horario elegidos?"
+                    />
+                  </form>
+                ) : null}
+                <form action={cancelDepositAppointmentAction} className="admin-actions">
                   {hidden(item.id)}
-                  <input name="mode" type="hidden" value="pending" />
-                  {!canReschedule ? <input name="special" type="hidden" value="1" /> : null}
-                  <p>
-                    {canReschedule
-                      ? "Cuando el cliente elija día y hora, la seña pasa a ese turno y el horario nuevo queda tomado."
-                      : "Caso especial: el admin puede reprogramar igual. Las reglas para el cliente siguen iguales."}
-                  </p>
-                  <label className="booking-field">
-                    <span>Nueva fecha</span>
-                    <input name="date" required type="date" />
-                  </label>
-                  <label className="booking-field">
-                    <span>Nuevo horario de la agenda</span>
-                    <input name="time" required type="time" />
-                  </label>
-                  <button className="button" type="submit">
-                    {canReschedule ? "Reprogramar conservando la seña" : "Reprogramar (caso especial)"}
-                  </button>
+                  <input name="outcome" type="hidden" value="lost" />
+                  <ConfirmSubmitButton
+                    className="button admin-cancel-btn"
+                    label="Cancelar y perder la seña"
+                    message="¿Cancelás este turno y das la seña por perdida?"
+                  />
                 </form>
-              ) : null}
-              <form action={cancelDepositAppointmentAction} className="admin-actions">
-                {hidden(item.id)}
-                <input name="outcome" type="hidden" value="lost" />
-                <button className="button admin-cancel-btn" type="submit">Cancelar y perder la seña</button>
-              </form>
+              </div>
             </div>
           );
         })}
@@ -516,43 +540,52 @@ export async function DepositAdminSection({
                 <span>El horario ya pasó. Si vino, cerralo. Si faltó, la ficha queda acá para reprogramar. El reintegro se decide por la hora del WhatsApp: si avisó con 24 h o más, registralo; si no, la seña se pierde. Podés resolver una excepción a mano.</span>
                 {item.rescheduledOnce ? <span>Ya usó la única reprogramación. Un caso especial se puede reprogramar igual.</span> : null}
               </div>
-              <form action={completeAttendedDepositAction} className="admin-actions">
-                {hidden(item.id)}
-                <button className="button" type="submit">Se atendió</button>
-              </form>
-              {choices.canRescheduleAfterAbsence || item.rescheduledOnce || !choices.rescheduleWindowOpen ? (
-                <form action={rescheduleDepositAppointmentAction} className="admin-form">
+              <div className="admin-appointment-side">
+                <form action={completeAttendedDepositAction} className="admin-actions">
                   {hidden(item.id)}
-                  <input name="mode" type="hidden" value="absence" />
-                  {!choices.canRescheduleAfterAbsence ? <input name="special" type="hidden" value="1" /> : null}
-                  <p>
-                    {choices.canRescheduleAfterAbsence
-                      ? "Si pide la reprogramación, la seña de este turno pasa a un turno nuevo. Si no la pide, queda perdida y una reserva posterior es una reserva nueva."
-                      : "Caso especial: el admin puede reprogramar igual. Las reglas para el cliente siguen iguales."}
-                  </p>
-                  <label className="booking-field">
-                    <span>Nueva fecha</span>
-                    <input name="date" required type="date" />
-                  </label>
-                  <label className="booking-field">
-                    <span>Nuevo horario de la agenda</span>
-                    <input name="time" required type="time" />
-                  </label>
-                  <button className="button" type="submit">
-                    {choices.canRescheduleAfterAbsence ? "Reprogramar conservando la seña" : "Reprogramar (caso especial)"}
-                  </button>
+                  <button className="button" type="submit">Se atendió</button>
                 </form>
-              ) : null}
-              <form action={cancelDepositAppointmentAction} className="admin-actions">
-                {hidden(item.id)}
-                <input name="outcome" type="hidden" value="refund_late" />
-                <button className="button-secondary" type="submit">Registrar reintegro</button>
-              </form>
-              <form action={cancelDepositAppointmentAction} className="admin-actions">
-                {hidden(item.id)}
-                <input name="outcome" type="hidden" value="lost" />
-                <button className="button admin-cancel-btn" type="submit">Cancelar y perder la seña</button>
-              </form>
+                {choices.canRescheduleAfterAbsence || item.rescheduledOnce || !choices.rescheduleWindowOpen ? (
+                  <form action={rescheduleDepositAppointmentAction} className="admin-form">
+                    {hidden(item.id)}
+                    <input name="mode" type="hidden" value="absence" />
+                    {!choices.canRescheduleAfterAbsence ? <input name="special" type="hidden" value="1" /> : null}
+                    <p>
+                      {choices.canRescheduleAfterAbsence
+                        ? "Si pide la reprogramación, la seña de este turno pasa a un turno nuevo. Si no la pide, queda perdida y una reserva posterior es una reserva nueva."
+                        : "Caso especial: el admin puede reprogramar igual. Las reglas para el cliente siguen iguales."}
+                    </p>
+                    <RescheduleSlotFields
+                      openDates={calendar.openDates}
+                      tenantSlug={tenantSlug}
+                      serviceName={item.serviceCode}
+                    />
+                    <ConfirmSubmitButton
+                      className="button"
+                      label={choices.canRescheduleAfterAbsence ? "Reprogramar conservando la seña" : "Reprogramar (caso especial)"}
+                      message="¿Reprogramás este turno a la fecha y el horario elegidos?"
+                    />
+                  </form>
+                ) : null}
+                <form action={cancelDepositAppointmentAction} className="admin-actions">
+                  {hidden(item.id)}
+                  <input name="outcome" type="hidden" value="refund_late" />
+                  <ConfirmSubmitButton
+                    className="button-secondary"
+                    label="Registrar reintegro"
+                    message="¿Registrás el reintegro de esta seña?"
+                  />
+                </form>
+                <form action={cancelDepositAppointmentAction} className="admin-actions">
+                  {hidden(item.id)}
+                  <input name="outcome" type="hidden" value="lost" />
+                  <ConfirmSubmitButton
+                    className="button admin-cancel-btn"
+                    label="Cancelar y perder la seña"
+                    message="¿Cancelás este turno y das la seña por perdida?"
+                  />
+                </form>
+              </div>
             </div>
           );
         })}

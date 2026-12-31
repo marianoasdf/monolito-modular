@@ -53,6 +53,8 @@ model BarbershopTenantSettings {
   mpHoldMinutes  Int      @default(30)
   /** Calendario hasta bookingLimitDate y seña. Apagado: la reserva sigue siendo la del día. */
   mgCalendarEnabled Boolean @default(false)
+  /** true: el cliente puede reservar hasta que empiece el horario. false: 60 min, o 30 en express. */
+  skipMinAdvance Boolean @default(false)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
   tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)

@@ -8,8 +8,9 @@ import {
   resolveWeeklySchedule,
   WEEKDAY_FIELDS,
 } from "../../modules/barbershop/infra/settings/barbershopTenantSettings";
-import { cancelAppointmentAction, loginAdminAction, logoutAdminAction, saveAdminSettingsAction } from "./actions";
+import { cancelAppointmentAction, loginAdminAction, logoutAdminAction, saveAdminSettingsAction, setSkipMinAdvanceAction } from "./actions";
 import { ChangeAdminPasswordForm } from "./ChangeAdminPasswordForm";
+import { ConfirmSubmitButton } from "./ConfirmSubmitButton";
 import { DepositAdminSection } from "./DepositAdminSection";
 import { isAdminAuthenticated } from "./auth";
 
@@ -181,6 +182,7 @@ export async function AdminPanel({
   const expressSlots = tenant.settings?.expressSlots
     ? resolveExpressSlots(tenant.settings.expressSlots)
     : [...DEFAULT_EXPRESS_BOOKING_SLOTS];
+  const skipMinAdvance = tenant.settings?.skipMinAdvance === true;
 
   const appointments = await prisma.barbershopAppointment.findMany({
     where: {
@@ -298,11 +300,29 @@ export async function AdminPanel({
 
           <div className="booking-summary booking-field--full">
             <strong>Resto de horarios</strong>
-            <span>piden 1 hora de anticipacion</span>
+            <span>
+              {skipMinAdvance
+                ? "sin anticipacion: se puede reservar hasta que empiece el horario"
+                : "piden 1 hora de anticipacion"}
+            </span>
           </div>
 
           <button className="button booking-submit" type="submit">
             Guardar cambios
+          </button>
+        </form>
+
+        <form action={setSkipMinAdvanceAction} className="admin-form">
+          <input name="tenantSlug" type="hidden" value={tenantSlug} />
+          <input name="basePath" type="hidden" value={basePath} />
+          <input name="enabled" type="hidden" value={skipMinAdvance ? "false" : "true"} />
+          <p>
+            {skipMinAdvance
+              ? "Los clientes pueden reservar hasta que empiece el horario. Un horario que ya empezó sigue cerrado."
+              : "Los horarios piden 1 hora de anticipación, o 30 minutos si están en la lista express."}
+          </p>
+          <button className="button" type="submit">
+            {skipMinAdvance ? "Pedir anticipación" : "Sin anticipación"}
           </button>
         </form>
 
@@ -324,9 +344,11 @@ export async function AdminPanel({
                     <input name="appointmentId" type="hidden" value={appointment.id} />
                     <input name="tenantSlug" type="hidden" value={tenantSlug} />
                     <input name="basePath" type="hidden" value={basePath} />
-                    <button className="button admin-cancel-btn" type="submit">
-                      Cancelar
-                    </button>
+                    <ConfirmSubmitButton
+                      className="button admin-cancel-btn"
+                      label="Cancelar"
+                      message="¿Cancelás esta reserva? El horario queda libre."
+                    />
                   </form>
                 </div>
               ))}

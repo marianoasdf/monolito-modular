@@ -125,6 +125,8 @@ test("anticipación mínima: 60 minutos, o 30 en un horario express", () => {
   assert.equal(isClosedByMinAdvance(at("2026-12-15T16:00:00Z"), now, 60), false);
   assert.equal(isClosedByMinAdvance(at("2026-12-15T15:29:00Z"), now, 30), true);
   assert.equal(isClosedByMinAdvance(at("2026-12-15T15:30:00Z"), now, 30), false);
+  assert.equal(isClosedByMinAdvance(at("2026-12-15T14:59:00Z"), now, 0), true);
+  assert.equal(isClosedByMinAdvance(at("2026-12-15T15:00:00Z"), now, 0), false);
 });
 
 test("el admin puede reprogramar una vez antes del turno, con o sin 24 h, y la falta dentro de 6 días", () => {

@@ -7,7 +7,7 @@
     "build": "prisma generate && next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "tsx --test src/modules/barbershop/domain/booking/depositRules.test.ts src/modules/barbershop/domain/booking/bookingWhatsappNotice.test.ts src/modules/barbershop/infra/deposits/depositWhatsappTemplates.test.ts src/modules/barbershop/interface/http/validators/validateCreateBarbershopAppointmentRequest.test.ts src/app/admin/calendarToggle.test.ts src/app/admin/auth.test.ts src/core/notifications/infra/WebhookNotificationSender.test.ts",
+    "test": "tsx --test src/modules/barbershop/domain/booking/depositRules.test.ts src/modules/barbershop/domain/booking/bookingWhatsappNotice.test.ts src/modules/barbershop/infra/deposits/depositWhatsappTemplates.test.ts src/modules/barbershop/interface/http/validators/validateCreateBarbershopAppointmentRequest.test.ts src/app/admin/calendarToggle.test.ts src/app/admin/auth.test.ts src/core/notifications/infra/WebhookNotificationSender.test.ts src/app/linkPreviewCrawler.test.ts",
     "test:integration": "tsx --test src/modules/barbershop/infra/deposits/depositService.integration.test.ts src/modules/barbershop/infra/deposits/habitualBooking.integration.test.ts",
     "prisma:generate": "prisma generate",
     "prisma:seed": "node prisma/seed.js",

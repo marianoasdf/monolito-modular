@@ -7,8 +7,11 @@ Un proceso Next.js, un `PrismaClient` y una base PostgreSQL. Los módulos no tie
 ## Mapa
 
 ```text
+src/middleware.ts         si pide el robot de vista previa, responde HTML sin base
 src/app/                  shell: páginas, layouts, route handlers, server actions
   publicTenantHosts.ts    dominio público → slug y vertical
+  publicSiteMetadata.ts   título y descripción públicos, sin base
+  linkPreviewCrawler.ts   HTML de vista previa para Meta y WhatsApp
   page.tsx                home de plataforma, o el sitio del tenant si el host matchea
   Shell.tsx               marco según host y ruta
   platform/               panel de plataforma: directorio de tenants y componentes
@@ -57,6 +60,7 @@ Tabla `tenants`. Las tablas de negocio llevan `tenantId`, incluidos los ítems d
 
 - Por host: `resolvePublicTenantByHost` en `src/app/publicTenantHosts.ts`.
 - Por slug de URL: `resolveTenantContextBySlug` devuelve `{ tenantId, tenantSlug }`. `TenantContext` es solo esa pareja; no hay middleware de tenant ni usuario de request.
+- Vista previa del link: `src/middleware.ts` reconoce `facebookexternalhit` y `WhatsApp` en `GET /` de un host público y responde título y Open Graph desde código. Esa respuesta no consulta Prisma. Una persona sigue la home normal.
 - En APIs: rotisería y `/api/barbershop/mg/*` reciben `tenantSlug` y el servidor resuelve el id. `POST /api/barbershop/appointments` y las rutas de pago reciben `tenantId` (y en pagos `appointmentId`) y filtran con ese par.
 
 Hosts, todos con `www`: `mgbarber.xyz`, `rufianbarbershop.com`, `lafamiliaroti.com`, `yoni24hs.com`. `next.config.js` repite los de La Familia y Yoni para rewrites (`/privacy`, `/terms`, `/order/:id`) y para redirigir `/{slug}/...` a `/`. Un dominio nuevo no obtiene esos rewrites solo.

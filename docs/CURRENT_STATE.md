@@ -5,6 +5,7 @@ Qué funciona y qué falta. Detalle en [ARCHITECTURE](ARCHITECTURE.md), [DECISIO
 ## Funciona
 
 - Home de plataforma y sitios por dominio propio.
+- Vista previa de WhatsApp, Facebook e Instagram sin consultar la base.
 - Rufian: turnos del día en efectivo o Mercado Pago, con aviso por WhatsApp.
 - MG Barber: sitio nuevo, calendario con interruptor, señas, transferencia y panel de señas.
 - Mercado Pago de barbería: Brick, Checkout Pro y webhook.

@@ -20,7 +20,7 @@ const PROFILES: Record<string, BarbershopSiteProfile> = {
   mgbarber: {
     slug: "mgbarber",
     wordmark: "MG Barber",
-    instagram: { handle: "@mariano_ag2", url: "https://instagram.com/mariano_ag2" },
+    instagram: { handle: "@mariano.asdf", url: "https://instagram.com/mariano.asdf" },
     services: {
       corte: { label: "Corte", detail: "Solo cabello", order: 1 },
       combo: { label: "Corte + barba", detail: "Cabello y barba", order: 2 },

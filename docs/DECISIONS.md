@@ -13,6 +13,7 @@ Por qué el sistema es como es. El cómo está en [ARCHITECTURE](ARCHITECTURE.md
 - **Notificaciones detrás de `NotificationSender`.** El caso de uso no conoce WhatsApp y un fallo de envío no hace perder un turno o un pedido.
 - **Seed no destructivo.** Correrlo de nuevo no puede pisar la configuración de un negocio. Auth e integraciones van en scripts aparte. Regla: `.cursor/rules/tenant-provisioning.mdc`.
 - **Sitios rediseñados en paralelo, activados por perfil.** Permiten cambiar un negocio sin arriesgar los que siguen en la interfaz clásica.
+- **Vista previa del link sin base.** Meta y WhatsApp piden `/` para armar la tarjeta del link. Esa lectura solo necesita título y descripción, que ya están en código. Responderles sin Prisma evita despertar Neon cuando el link está en un perfil o en una historia.
 
 <a id="barberia"></a>
 ## Barbería
